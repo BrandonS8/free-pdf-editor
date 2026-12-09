@@ -17,6 +17,7 @@ import {
 import { exportImages } from './exportImages';
 import type { ImageFormat } from './exportImages';
 import { baseName, editedName, parsePageRange, sanitizeFileName } from './filename';
+import { getPendingExportOptions, useSecurityStore } from '../security/securityStore';
 import { useSaveUi } from './saveStore';
 import { saveStrings as t } from './strings';
 
@@ -36,6 +37,8 @@ const originalName = (doc: DocState): string => {
 interface Built {
   doc: DocState;
   mode: Mode;
+  /** Pending security options the bytes were built with (part of the cache key). */
+  secKey: string;
   bytes: Uint8Array;
   warnings: string[];
 }
@@ -62,6 +65,7 @@ export function SaveDialog() {
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const built = useRef<Built | null>(null);
+  const willEncrypt = useSecurityStore((s) => s.protect);
 
   const [format, setFormat] = useState<ImageFormat>('png');
   const [dpi, setDpi] = useState(150);
@@ -77,10 +81,20 @@ export function SaveDialog() {
   const build = async (): Promise<Built> => {
     const doc = useEditorStore.getState().doc;
     const prev = built.current;
-    if (prev && prev.doc === doc && prev.mode === mode) return prev;
+    const sec = getPendingExportOptions();
+    // Encryption uses a random owner password when none is typed: key on the typed settings instead.
+    const s = useSecurityStore.getState();
+    const secKey = JSON.stringify([s.protect, s.userPassword, s.ownerPassword, s.permissions, s.stripMetadata]);
+    if (prev && prev.doc === doc && prev.mode === mode && prev.secKey === secKey) return prev;
     const flatten = mode === 'flatten';
-    const res = await exportPdf(doc, { flatten, embedState: !flatten, fontResolver, imageProcessor: imageProcessorFor(doc) });
-    const next = { doc, mode, bytes: res.bytes, warnings: res.warnings };
+    const res = await exportPdf(doc, {
+      flatten,
+      embedState: !flatten,
+      fontResolver,
+      imageProcessor: imageProcessorFor(doc),
+      ...sec,
+    });
+    const next = { doc, mode, secKey, bytes: res.bytes, warnings: res.warnings };
     built.current = next;
     return next;
   };
@@ -114,7 +128,12 @@ export function SaveDialog() {
   const share = () =>
     run(async () => {
       const cached = built.current;
-      const fresh = cached && cached.doc === useEditorStore.getState().doc && cached.mode === mode;
+      const sc = useSecurityStore.getState();
+      const fresh =
+        cached &&
+        cached.doc === useEditorStore.getState().doc &&
+        cached.mode === mode &&
+        cached.secKey === JSON.stringify([sc.protect, sc.userPassword, sc.ownerPassword, sc.permissions, sc.stripMetadata]);
       const b = await build();
       setWarnings(b.warnings);
       if (!fresh) {
@@ -254,6 +273,11 @@ export function SaveDialog() {
                 </label>
               ))}
             </fieldset>
+            {willEncrypt && (
+              <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400" data-testid="save-encrypted-note">
+                🔒 Will be password-protected
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"

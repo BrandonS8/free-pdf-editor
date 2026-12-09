@@ -1,5 +1,7 @@
 import { del, get, set } from 'idb-keyval';
 import { create } from 'zustand';
+import { PasswordRequiredError, WrongPasswordError, loadPdf, releasePdf } from '../core/pdfjs';
+import { requestRestorePassword } from '../model/openDocument';
 import { useEditorStore } from '../model/store';
 import { emptyDoc } from '../model/types';
 import type { DocMetadata, DocState, EditorObject, FormValue, PageRef, SourceDoc } from '../model/types';
@@ -52,10 +54,21 @@ export function sessionName(doc: DocState): string {
   return (first?.source && doc.sources[first.source]?.name) || 'Untitled.pdf';
 }
 
+/** Sources without their passwords: secrets must never reach IndexedDB. */
+function stripPasswords(sources: Record<string, SourceDoc>): Record<string, SourceDoc> {
+  const out: Record<string, SourceDoc> = {};
+  for (const [id, src] of Object.entries(sources)) {
+    const { password: _password, ...rest } = src;
+    void _password;
+    out[id] = rest;
+  }
+  return out;
+}
+
 export function makeSnapshot(doc: DocState, now = Date.now()): SessionSnapshot {
   return {
     version: 1,
-    sources: doc.sources,
+    sources: stripPasswords(doc.sources),
     pages: doc.pages,
     objects: doc.objects,
     formValues: doc.formValues,
@@ -118,8 +131,30 @@ export async function restoreSession(): Promise<boolean> {
     return false;
   }
   if (!snap || snap.version !== 1 || snap.pages.length === 0) return false;
+  // Encrypted sources were saved without their password: prompt for it (PasswordDialog) first.
+  const sources: Record<string, SourceDoc> = {};
+  for (const [id, src] of Object.entries(snap.sources)) {
+    const { password: _stored, ...clean } = src; // also drops passwords from older snapshots
+    void _stored;
+    sources[id] = clean;
+  }
+  for (const [id, src] of Object.entries(sources)) {
+    try {
+      await loadPdf(id, src.bytes);
+    } catch (err) {
+      if (err instanceof PasswordRequiredError || err instanceof WrongPasswordError) {
+        const pw = await requestRestorePassword(id, src.name, src.bytes);
+        if (pw === null) {
+          for (const sid of Object.keys(sources)) releasePdf(sid);
+          return false;
+        }
+        sources[id] = { ...src, password: pw };
+      }
+      // Other failures (damaged file): let the viewer report them per page.
+    }
+  }
   const store = useEditorStore.getState();
-  store.loadDoc(snapshotToDoc(snap));
+  store.loadDoc(snapshotToDoc({ ...snap, sources }));
   store.setCurrentPage(snap.pages[0]?.id ?? null);
   markDirty();
   return true;

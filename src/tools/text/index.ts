@@ -13,6 +13,6 @@ export function registerTextTools(): void {
   initTextRuntime();
   registerPropertyEditor('text', 'text-format', TextPropertyEditor);
   if (!getToolDef(TEXT_TOOL_ID)) {
-    registerTool({ id: TEXT_TOOL_ID, label: textStrings.tool, icon: Type, shortcut: 't', create: createTextTool });
+    registerTool({ id: TEXT_TOOL_ID, label: textStrings.tool, icon: Type, shortcut: 't', group: 'text', alsoIn: ['forms'], create: createTextTool });
   }
 }

@@ -17,6 +17,7 @@ export function registerBuiltinTools(): void {
       label: strings.tools.select,
       icon: MousePointer2,
       shortcut: 'v',
+      group: 'view',
       create: createSelectTool,
     });
   }
@@ -26,6 +27,7 @@ export function registerBuiltinTools(): void {
       label: strings.tools.hand,
       icon: Hand,
       shortcut: 'h',
+      group: 'view',
       create: createHandTool,
     });
   }

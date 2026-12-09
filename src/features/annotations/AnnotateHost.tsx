@@ -182,7 +182,7 @@ function Notice() {
   }, [notice]);
   if (!notice) return null;
   return (
-    <div role="status" data-no-tool className="fixed bottom-4 left-1/2 z-50 flex max-w-[90vw] -translate-x-1/2 items-center gap-2 rounded-lg bg-slate-800 px-3 py-2 text-sm text-white shadow-lg">
+    <div role="status" data-no-tool className="fixed bottom-[calc(var(--dock-h,0px)+1rem)] left-1/2 z-50 flex max-w-[90vw] -translate-x-1/2 items-center gap-2 rounded-lg bg-slate-800 px-3 py-2 text-sm text-white shadow-lg">
       <span>{notice}</span>
       <button type="button" aria-label={t.notice.dismiss} onClick={() => useAnnotateUi.getState().setNotice(null)} className="rounded p-1 hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-blue-400">
         <X size={14} aria-hidden="true" />

@@ -124,7 +124,7 @@ export function RedactPanel() {
       role="region"
       aria-label={t.redact.title}
       data-testid="redact-panel"
-      className="fixed inset-x-0 bottom-0 z-20 max-h-[60dvh] overflow-y-auto rounded-t-xl border border-slate-200 bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-sm shadow-xl md:absolute md:inset-x-auto md:bottom-auto md:left-4 md:top-4 md:max-h-[calc(100%-2rem)] md:w-72 md:rounded-xl dark:border-slate-700 dark:bg-slate-800"
+      className="fixed inset-x-0 bottom-[var(--dock-h,0px)] z-20 max-h-[60dvh] overflow-y-auto rounded-t-xl border border-slate-200 bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-sm shadow-xl md:absolute md:inset-x-auto md:bottom-auto md:left-4 md:top-4 md:max-h-[calc(100%-2rem)] md:w-72 md:rounded-xl dark:border-slate-700 dark:bg-slate-800"
     >
       <div className="mb-2 flex items-center gap-2 font-semibold">
         <ShieldAlert size={16} aria-hidden="true" className="text-rose-600" />

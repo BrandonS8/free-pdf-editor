@@ -56,7 +56,7 @@ const SPECS: Spec[] = [
  */
 export function registerAnnotateTools(): void {
   for (const spec of SPECS) {
-    if (!getToolDef(spec.id)) registerTool(spec);
+    if (!getToolDef(spec.id)) registerTool({ ...spec, group: 'annotate' });
   }
   registerAnnotatePropertyEditors();
 }

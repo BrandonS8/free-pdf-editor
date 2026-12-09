@@ -36,7 +36,7 @@ function LinkBody({ o }: { o: LinkObject }) {
       aria-label={t.link.label}
       data-no-tool
       data-testid="link-editor"
-      className="fixed inset-x-3 bottom-3 z-40 flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm shadow-xl sm:inset-x-auto sm:bottom-6 sm:left-1/2 sm:w-96 sm:-translate-x-1/2 dark:border-slate-700 dark:bg-slate-800"
+      className="fixed inset-x-3 bottom-[calc(var(--dock-h,0px)+0.75rem)] z-40 flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm shadow-xl sm:inset-x-auto sm:bottom-[calc(var(--dock-h,0px)+1.5rem)] sm:left-1/2 sm:w-96 sm:-translate-x-1/2 dark:border-slate-700 dark:bg-slate-800"
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.stopPropagation();

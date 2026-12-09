@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { CommentsPanel, useCommentCount } from '../features/annotations';
 import { Outline } from '../features/viewer/Outline';
 import { PagesHost } from '../features/pages/PagesHost';
 import { Thumbnails } from '../features/viewer/Thumbnails';
@@ -10,6 +11,7 @@ import { strings } from './strings';
 const TABS: { id: SidebarTab; label: string }[] = [
   { id: 'thumbnails', label: strings.sidebar.thumbnails },
   { id: 'outline', label: strings.sidebar.outline },
+  { id: 'comments', label: strings.sidebar.comments },
 ];
 
 /**
@@ -20,6 +22,7 @@ export function Sidebar({ onSelectPage }: { onSelectPage: (index: number) => voi
   const tab = useViewerStore((s) => s.sidebarTab);
   const setOpen = useViewerStore((s) => s.setSidebarOpen);
   const setTab = useViewerStore((s) => s.setSidebarTab);
+  const commentCount = useCommentCount();
 
   const select = (index: number) => {
     onSelectPage(index);
@@ -50,13 +53,21 @@ export function Sidebar({ onSelectPage }: { onSelectPage: (index: number) => voi
                 role="tab"
                 aria-selected={tab === t.id}
                 onClick={() => setTab(t.id)}
-                className={`flex-1 px-3 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 ${
+                className={`flex-1 px-1 py-3 text-[13px] font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 ${
                   tab === t.id
                     ? 'border-b-2 border-blue-600 text-blue-700 dark:text-blue-300'
                     : 'text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-700'
                 }`}
               >
                 {t.label}
+                {t.id === 'comments' && commentCount > 0 && (
+                  <span
+                    data-testid="comment-badge"
+                    className="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-blue-600 px-1 text-xs font-semibold text-white"
+                  >
+                    {commentCount}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -64,7 +75,13 @@ export function Sidebar({ onSelectPage }: { onSelectPage: (index: number) => voi
             <X size={18} aria-hidden="true" />
           </IconButton>
         </div>
-        {tab === 'thumbnails' ? <Thumbnails onSelect={select} /> : <Outline onSelect={select} />}
+        {tab === 'thumbnails' ? (
+          <Thumbnails onSelect={select} />
+        ) : tab === 'outline' ? (
+          <Outline onSelect={select} />
+        ) : (
+          <CommentsPanel onSelectPage={select} />
+        )}
       </aside>
       <PagesHost onGoToPage={onSelectPage} />
     </>

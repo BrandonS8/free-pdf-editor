@@ -4,9 +4,10 @@ import { textStrings } from './strings';
 import { useTextStore } from './textStore';
 
 /**
- * Floating format bar: shown while the text tool is active or a text box is being edited
- * (a bottom sheet on phones). With the select tool, selected text is formatted from the
- * properties panel, which hosts the same controls.
+ * Format bar: shown while the text tool is active or a text box is being edited. It is an in-flow
+ * row in the toolbar's option area (a bottom sheet in the mobile dock), so it never covers the
+ * toolbar or the page. With the select tool, selected text is formatted from the properties panel,
+ * which hosts the same controls.
  */
 export function TextFormatBar() {
   const tool = useEditorStore((s) => s.ui.tool);
@@ -17,7 +18,8 @@ export function TextFormatBar() {
       role="toolbar"
       aria-label={textStrings.bar}
       data-text-ui
-      className="fixed inset-x-0 bottom-0 z-20 max-h-[50dvh] overflow-y-auto rounded-t-xl border border-slate-200 bg-white p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-xl md:absolute md:inset-x-auto md:bottom-auto md:left-1/2 md:top-3 md:max-w-[min(56rem,calc(100%-20rem))] md:-translate-x-1/2 md:rounded-xl dark:border-slate-700 dark:bg-slate-800"
+      data-testid="text-format-bar"
+      className="safe-x max-h-[40dvh] shrink-0 overflow-y-auto md:max-h-none md:overflow-visible [&>div]:flex-row [&>div]:flex-wrap [&>div]:items-center [&>div]:gap-x-4 border-b border-slate-200 bg-slate-50 px-2 py-1 dark:border-slate-700 dark:bg-slate-800/60"
       onMouseDown={(e) => {
         const t = e.target as HTMLElement;
         if (!t.closest('input,select,textarea')) e.preventDefault(); // keep the editor's focus/selection

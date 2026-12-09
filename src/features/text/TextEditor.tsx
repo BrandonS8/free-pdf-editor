@@ -196,6 +196,9 @@ export function TextEditor({ o }: { o: TextObject }) {
       const next = e.relatedTarget instanceof Element ? e.relatedTarget : null;
       if (next?.closest('[data-text-ui]')) return;
       if (composing || !document.hasFocus()) return;
+      // Browsers may fire blur when this editor is removed (e.g. after Tab moved editing to the
+      // next box). Only end the session if it is still ours, or the new box would be dropped.
+      if (useTextStore.getState().editing?.id !== id) return;
       finishEditing();
     };
     const onWindowPointerDown = (e: PointerEvent): void => {

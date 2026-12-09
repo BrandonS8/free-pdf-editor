@@ -1,7 +1,7 @@
 import { Circle, Cloud, Eraser, Highlighter, MessageSquare, Minus, MoveUpRight, Pen, Pentagon, Square } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { getToolDef, registerTool } from '../registry';
-import type { Tool } from '../types';
+import type { Tool, ToolGroup } from '../types';
 import { createEraserTool, ERASER_TOOL_ID } from './eraserTool';
 import { createInkTool, HIGHLIGHTER_TOOL_ID, PEN_TOOL_ID } from './inkTool';
 import { createPolygonTool } from './polygonTool';
@@ -34,10 +34,11 @@ interface DrawToolSpec {
   label: string;
   icon: LucideIcon;
   shortcut?: string;
+  group: ToolGroup;
   create: () => Tool;
 }
 
-const SPECS: DrawToolSpec[] = [
+const SPECS: Omit<DrawToolSpec, 'group'>[] = [
   { id: PEN_TOOL_ID, label: drawStrings.tools.pen, icon: Pen, shortcut: 'p', create: () => createInkTool('pen') },
   {
     id: HIGHLIGHTER_TOOL_ID,
@@ -63,7 +64,7 @@ const SPECS: DrawToolSpec[] = [
  */
 export function registerDrawTools(): void {
   for (const spec of SPECS) {
-    if (!getToolDef(spec.id)) registerTool(spec);
+    if (!getToolDef(spec.id)) registerTool({ ...spec, group: 'draw' });
   }
   registerVertexHandles();
   registerDrawPropertyEditors();

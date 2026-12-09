@@ -3,6 +3,9 @@ import type { PageRef, Point } from '../model/types';
 
 export type ToolId = string;
 
+/** Toolbar mode a tool belongs to (the strip under the mode tabs renders the active group). */
+export type ToolGroup = 'view' | 'annotate' | 'draw' | 'text' | 'forms' | 'sign' | 'pages' | 'more';
+
 export type PointerKind = 'mouse' | 'pen' | 'touch';
 
 /** One (possibly coalesced) sample from a pointer move. */
@@ -77,5 +80,9 @@ export interface ToolDef {
   icon: LucideIcon;
   /** Single-key shortcut (case-insensitive), e.g. 'v'. */
   shortcut?: string;
+  /** Toolbar mode this tool lives in. */
+  group: ToolGroup;
+  /** Extra modes whose strip also shows this tool. */
+  alsoIn?: ToolGroup[];
   create: () => Tool;
 }

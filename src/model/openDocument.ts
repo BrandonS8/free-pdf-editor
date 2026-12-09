@@ -20,6 +20,8 @@ export interface PasswordRequest {
   append: boolean;
   /** True when a previous attempt used a wrong password. */
   wrong: boolean;
+  /** Set when unlocking a source of an autosaved session being restored (not opening a file). */
+  restoreId?: string;
 }
 
 export interface OpenStatus {
@@ -234,15 +236,47 @@ export async function openFiles(files: File[], opts: { append?: boolean } = {}):
   if (ignored.length > 0) setStatus({ notice: ignored.map(messages.notPdf).join(' ') });
 }
 
+let restoreResolver: ((password: string | null) => void) | null = null;
+
+/**
+ * Ask the user for the password of a source from a restored session (passwords are never
+ * persisted). Resolves with the working password, or null when the user cancels.
+ */
+export function requestRestorePassword(id: string, name: string, bytes: Uint8Array): Promise<string | null> {
+  return new Promise((resolve) => {
+    restoreResolver = resolve;
+    setStatus({ passwordRequest: { name, bytes, append: false, wrong: false, restoreId: id } });
+  });
+}
+
 /** Retry a password-protected PDF with the user's password. */
 export async function submitPassword(password: string): Promise<void> {
   const req = useOpenStatus.getState().passwordRequest;
   if (!req) return;
+  if (req.restoreId) {
+    try {
+      await loadPdf(req.restoreId, req.bytes, password);
+      setStatus({ passwordRequest: null });
+      restoreResolver?.(password);
+      restoreResolver = null;
+    } catch (err) {
+      if (err instanceof PasswordRequiredError || err instanceof WrongPasswordError) {
+        setStatus({ passwordRequest: { ...req, wrong: true } });
+      } else {
+        setStatus({ passwordRequest: null });
+        restoreResolver?.(null);
+        restoreResolver = null;
+      }
+    }
+    return;
+  }
   await openBytes(req.bytes, req.name, req.append, password);
 }
 
 export function cancelPassword(): void {
   setStatus({ passwordRequest: null });
+  restoreResolver?.(null);
+  restoreResolver = null;
 }
 
 export function dismissMessages(): void {

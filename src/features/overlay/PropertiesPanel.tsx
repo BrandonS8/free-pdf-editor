@@ -50,7 +50,7 @@ export function PropertiesPanel() {
       role="region"
       aria-label={strings.props.label}
       data-testid="properties-panel"
-      className="fixed inset-x-0 bottom-0 z-20 max-h-[60dvh] overflow-y-auto rounded-t-xl border border-slate-200 bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-xl md:absolute md:inset-x-auto md:right-4 md:top-4 md:bottom-auto md:w-64 md:rounded-xl dark:border-slate-700 dark:bg-slate-800"
+      className="fixed inset-x-0 bottom-[var(--dock-h,0px)] z-20 max-h-[60dvh] overflow-y-auto rounded-t-xl border border-slate-200 bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-xl md:absolute md:inset-x-auto md:right-4 md:top-4 md:bottom-auto md:w-64 md:rounded-xl dark:border-slate-700 dark:bg-slate-800"
     >
       <div className="mb-2 flex items-center justify-between">
         <div className="text-sm font-semibold">{title}</div>

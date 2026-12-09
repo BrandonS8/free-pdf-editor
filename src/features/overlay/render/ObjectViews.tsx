@@ -36,7 +36,6 @@ export interface ViewProps<T extends EditorObject = EditorObject> {
   interactive: boolean;
 }
 
-const NS = 'vector-effect' as const;
 
 /** Wrapper: translate to the box centre and rotate, so children use object-local coordinates. */
 export function ObjectGroup({
@@ -292,7 +291,7 @@ export const MarkupView = memo(function MarkupView({ o, interactive }: ViewProps
 
 // ---- whiteout / redact / link / textEdit -----------------------------------------------------
 
-const EDIT_OUTLINE = { [NS]: 'non-scaling-stroke' } as CSSProperties;
+const EDIT_OUTLINE = { vectorEffect: 'non-scaling-stroke' } as CSSProperties;
 
 export const WhiteoutView = memo(function WhiteoutView({ o, interactive }: ViewProps<WhiteoutObject>) {
   const p = paintOf(o.color, '#ffffff') ?? { color: '#fff', alpha: 1 };

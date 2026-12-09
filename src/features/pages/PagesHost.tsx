@@ -40,7 +40,7 @@ export function PagesHost({ onGoToPage }: { onGoToPage?: (index: number) => void
         createPortal(
           <div
             role={notice.kind === 'error' ? 'alert' : 'status'}
-            className={`fixed bottom-4 left-1/2 z-[95] max-w-[92vw] -translate-x-1/2 rounded-lg px-4 py-2 text-sm text-white shadow-lg ${
+            className={`fixed bottom-[calc(var(--dock-h,0px)+1rem)] left-1/2 z-[95] max-w-[92vw] -translate-x-1/2 rounded-lg px-4 py-2 text-sm text-white shadow-lg ${
               notice.kind === 'error' ? 'bg-red-700' : 'bg-slate-800'
             }`}
             onClick={() => setNotice(null)}

@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { PageRotation } from '../../model/types';
 
 export type FitMode = 'width' | 'page' | null;
-export type SidebarTab = 'thumbnails' | 'outline';
+export type SidebarTab = 'thumbnails' | 'outline' | 'comments';
 
 /** Viewer-only UI state (nothing here is part of the document or its history). */
 export interface ViewerState {

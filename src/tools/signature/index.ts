@@ -14,6 +14,7 @@ export function registerSignatureTools(): void {
       label: sigStrings.tool,
       icon: FileSignature,
       shortcut: 's',
+      group: 'sign',
       create: createSignatureTool,
     });
   }

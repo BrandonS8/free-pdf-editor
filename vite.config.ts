@@ -60,6 +60,8 @@ function pdfjsAssets(): Plugin {
 export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss(), pdfjsAssets()],
+  // The project lives on a network share, where native file watching misses edits.
+  server: { watch: { usePolling: true, interval: 300 } },
   build: {
     target: 'es2020',
   },
@@ -68,5 +70,11 @@ export default defineConfig({
     testTimeout: 30000,
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
     globals: false,
+    // The repo lives on a network share: dozens of workers starting at once (one per core) exceed
+    // vitest's fixed 60 s start timeout. A small thread pool starts reliably and keeps file isolation.
+    pool: 'threads',
+    maxWorkers: 6,
+    hookTimeout: 60000,
+    teardownTimeout: 20000,
   },
 });

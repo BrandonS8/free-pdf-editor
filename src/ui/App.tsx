@@ -1,11 +1,15 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { openFiles, useOpenStatus } from '../model/openDocument';
 import { useEditorStore } from '../model/store';
+import { Image as ImageIcon, ScanLine } from 'lucide-react';
 import { Editor } from './Editor';
 import { PasswordDialog } from './PasswordDialog';
 import { StatusBanner } from './StatusBanner';
 import { RestoreBanner } from '../storage';
+import { CombineFilesButton } from '../features/pages';
+import { ImagesToPdfDialog } from '../features/convert/ImagesToPdfDialog';
+import { ScanDialog } from '../features/convert/ScanDialog';
 import { strings } from './strings';
 import { useGlobalFileInput } from './useGlobalFileInput';
 
@@ -60,6 +64,9 @@ export function App() {
 }
 
 function Landing({ onOpen, busy, dragging }: { onOpen: () => void; busy: boolean; dragging: boolean }) {
+  const [dialog, setDialog] = useState<'images' | 'scan' | null>(null);
+  const secondary =
+    'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 font-medium hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-slate-600 dark:hover:bg-slate-700';
   return (
     <div className="flex min-h-dvh flex-col bg-slate-50 text-slate-900 dark:bg-slate-900 dark:text-slate-100">
       <header className="safe-top flex items-center border-b border-slate-200 bg-white px-4 dark:border-slate-700 dark:bg-slate-800">
@@ -84,12 +91,25 @@ function Landing({ onOpen, busy, dragging }: { onOpen: () => void; busy: boolean
           >
             {strings.landing.openPdf}
           </button>
+          <div className="flex w-full flex-col items-stretch justify-center gap-2 sm:w-auto sm:flex-row" data-testid="landing-more">
+            <CombineFilesButton className={secondary} label="Combine files" />
+            <button type="button" className={secondary} onClick={() => setDialog('images')}>
+              <ImageIcon size={20} aria-hidden="true" />
+              Images {'→'} PDF
+            </button>
+            <button type="button" className={secondary} onClick={() => setDialog('scan')}>
+              <ScanLine size={20} aria-hidden="true" />
+              Scan document
+            </button>
+          </div>
           <p className="text-sm text-slate-600 dark:text-slate-400">{strings.landing.dropHint}</p>
           <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
             {strings.landing.privacy}
           </p>
         </section>
       </main>
+      <ImagesToPdfDialog open={dialog === 'images'} onClose={() => setDialog(null)} />
+      <ScanDialog open={dialog === 'scan'} onClose={() => setDialog(null)} />
     </div>
   );
 }

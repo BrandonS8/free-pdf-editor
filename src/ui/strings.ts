@@ -65,6 +65,7 @@ export const strings = {
     label: 'Sidebar',
     thumbnails: 'Thumbnails',
     outline: 'Outline',
+    comments: 'Comments',
     close: 'Close sidebar',
   },
   outline: {

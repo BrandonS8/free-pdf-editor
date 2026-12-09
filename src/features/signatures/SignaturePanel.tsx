@@ -88,7 +88,7 @@ export function SignaturePanel() {
       role="region"
       aria-label={t.panelLabel}
       data-testid="signature-panel"
-      className="fixed inset-x-0 bottom-0 z-20 flex max-h-[70dvh] flex-col gap-3 overflow-y-auto rounded-t-xl border border-slate-200 bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-slate-900 shadow-xl md:inset-x-auto md:bottom-auto md:left-1/2 md:top-16 md:w-80 md:-translate-x-1/2 md:rounded-xl dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+      className="fixed inset-x-0 bottom-[var(--dock-h,0px)] z-20 flex max-h-[70dvh] flex-col gap-3 overflow-y-auto rounded-t-xl border border-slate-200 bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-slate-900 shadow-xl md:absolute md:inset-x-auto md:bottom-auto md:left-1/2 md:top-4 md:w-80 md:-translate-x-1/2 md:rounded-xl dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 text-sm font-semibold">

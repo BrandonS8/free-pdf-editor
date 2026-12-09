@@ -13,13 +13,13 @@ export { EDIT_TEXT_TOOL_ID, REDACT_TOOL_ID, WHITEOUT_TOOL_ID };
  */
 export function registerContentTools(): void {
   if (!getToolDef(EDIT_TEXT_TOOL_ID)) {
-    registerTool({ id: EDIT_TEXT_TOOL_ID, label: contentStrings.tools.editText, icon: ALargeSmall, shortcut: 'x', create: createEditTextTool });
+    registerTool({ id: EDIT_TEXT_TOOL_ID, label: contentStrings.tools.editText, icon: ALargeSmall, shortcut: 'x', group: 'text', create: createEditTextTool });
   }
   if (!getToolDef(WHITEOUT_TOOL_ID)) {
-    registerTool({ id: WHITEOUT_TOOL_ID, label: contentStrings.tools.whiteout, icon: Eraser, shortcut: 'w', create: createWhiteoutTool });
+    registerTool({ id: WHITEOUT_TOOL_ID, label: contentStrings.tools.whiteout, icon: Eraser, shortcut: 'w', group: 'text', create: createWhiteoutTool });
   }
   if (!getToolDef(REDACT_TOOL_ID)) {
-    registerTool({ id: REDACT_TOOL_ID, label: contentStrings.tools.redact, icon: ShieldX, shortcut: 'd', create: createRedactTool });
+    registerTool({ id: REDACT_TOOL_ID, label: contentStrings.tools.redact, icon: ShieldX, shortcut: 'd', group: 'text', create: createRedactTool });
   }
   registerContentPropertyEditors();
 }
