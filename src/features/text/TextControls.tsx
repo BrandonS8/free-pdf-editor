@@ -79,7 +79,12 @@ function Num({ label, value, min, max, step, onApply, width = 'w-16', list }: { 
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') commit();
+        if (e.key === 'Enter') {
+          // Applying may hand focus back to the text editor; without this the Enter keypress would
+          // follow it there and replace the selected text with a line break.
+          e.preventDefault();
+          commit();
+        }
       }}
     />
   );
