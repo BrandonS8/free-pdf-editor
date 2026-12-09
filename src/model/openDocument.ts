@@ -8,8 +8,10 @@ import {
   releasePdf,
 } from '../core/pdfjs';
 import { normalizeRotation } from '../core/geometry';
+import { markClean } from '../storage/dirty';
+import { recoverEditorState } from './reopen';
 import { useEditorStore } from './store';
-import type { DocState, PageRef, SourceDoc } from './types';
+import type { DocState, EditorObject, FormValue, PageRef, SourceDoc } from './types';
 
 /** A PDF waiting on a password from the user. */
 export interface PasswordRequest {
@@ -50,6 +52,9 @@ export const messages = {
 export interface BuiltSource {
   source: SourceDoc;
   pages: PageRef[];
+  /** Editable objects recovered from a PDF we saved earlier (pageId already mapped). */
+  objects?: EditorObject[];
+  formValues?: Record<string, FormValue>;
 }
 
 /** True if the bytes start (within the first KiB) with a PDF header. */
@@ -125,11 +130,14 @@ export async function buildSource(
 export function installSource(built: BuiltSource, append: boolean): void {
   const store = useEditorStore.getState();
   const { source, pages } = built;
+  const recovered = built.objects ?? [];
   if (append && store.doc.pages.length > 0) {
     store.commit('Add file', (doc) => ({
       ...doc,
       sources: { ...doc.sources, [source.id]: source },
       pages: [...doc.pages, ...pages],
+      objects: { ...doc.objects, ...Object.fromEntries(recovered.map((o) => [o.id, o])) },
+      formValues: { ...built.formValues, ...doc.formValues },
     }));
     return;
   }
@@ -137,11 +145,12 @@ export function installSource(built: BuiltSource, append: boolean): void {
   const doc: DocState = {
     sources: { [source.id]: source },
     pages,
-    objects: {},
-    formValues: {},
+    objects: Object.fromEntries(recovered.map((o) => [o.id, o])),
+    formValues: { ...built.formValues },
     metadata: {},
   };
   store.loadDoc(doc);
+  markClean();
   store.setCurrentPage(pages[0]?.id ?? null);
   for (const id of old) releasePdf(id);
 }
@@ -154,7 +163,18 @@ async function openBytes(
 ): Promise<void> {
   setStatus({ busy: true, name, progress: null, error: null, passwordRequest: null });
   try {
-    const built = await buildSource(bytes, name, password, (f) => setStatus({ progress: f }));
+    // Our own "editable" exports: strip our annotations so they can be edited again.
+    const recovered = await recoverEditorState(bytes, password);
+    const built = recovered
+      ? await buildSource(recovered.bytes, name, undefined, (f) => setStatus({ progress: f }))
+      : await buildSource(bytes, name, password, (f) => setStatus({ progress: f }));
+    if (recovered) {
+      built.objects = recovered.objects.flatMap(({ pageIndex, object }) => {
+        const page = built.pages[pageIndex];
+        return page ? [{ ...object, pageId: page.id }] : [];
+      });
+      built.formValues = recovered.formValues;
+    }
     installSource(built, append);
     setStatus({ busy: false, name: null, progress: null, passwordRequest: null });
   } catch (err) {
