@@ -6,11 +6,14 @@ import {
   FileImage,
   FileText,
   Files,
+  Diff,
+  Download,
   Info,
   Keyboard,
   LayoutGrid,
   Lock,
   Maximize,
+  Minimize2,
   MoveHorizontal,
   Printer,
   RotateCw,
@@ -31,6 +34,9 @@ import { CombineFilesButton } from '../../features/pages';
 import { usePagesUi } from '../../features/pages/pagesUi';
 import { ImagesToPdfDialog } from '../../features/convert/ImagesToPdfDialog';
 import { ScanDialog } from '../../features/convert/ScanDialog';
+import { OcrButton } from '../../features/ocr';
+import { CompressDialog } from '../../features/compress';
+import { CompareView } from '../../features/compare';
 import { openReplace } from '../../features/content';
 import { FormsControls } from '../../features/forms/ui';
 import { MetadataDialog } from '../../features/security/MetadataDialog';
@@ -42,6 +48,7 @@ import { listTools, subscribeTools } from '../../tools/registry';
 import { MAX_ZOOM, MIN_ZOOM } from '../../features/viewer/zoom';
 import { useViewerStore } from '../../features/viewer/viewerStore';
 import type { ViewerController } from '../../features/viewer/useViewerController';
+import { promptInstall, usePwaStore } from '../../pwa/pwaStore';
 import { exportDocumentText, printDocument } from './flatExport';
 import { toolsForMode, useIsMobile, useModeStore } from './modes';
 import type { ToolGroup } from '../../tools/types';
@@ -143,12 +150,13 @@ function PagesActions() {
   );
 }
 
-type MoreDialog = 'security' | 'metadata' | 'images' | 'scan' | 'shortcuts' | null;
+type MoreDialog = 'security' | 'metadata' | 'images' | 'scan' | 'compress' | 'compare' | 'shortcuts' | null;
 
 function MoreActions() {
   const [dialog, setDialog] = useState<MoreDialog>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const close = () => setDialog(null);
+  const canInstall = usePwaStore((s) => s.installEvent !== null);
   const run = (name: string, job: () => Promise<void>) => {
     setBusy(name);
     job()
@@ -166,6 +174,7 @@ function MoreActions() {
       {sep}
       <StripBtn label="Images to PDF" title="Images to PDF" icon={FileImage} onClick={() => setDialog('images')} />
       <StripBtn label="Scan" title="Scan a document" icon={ScanLine} onClick={() => setDialog('scan')} />
+      <OcrButton />
       {sep}
       <StripBtn
         label="Export images"
@@ -182,11 +191,16 @@ function MoreActions() {
       />
       <StripBtn label="Print" icon={Printer} disabled={busy === 'print'} onClick={() => run('print', printDocument)} />
       {sep}
+      {canInstall && <StripBtn label="Install app" title="Install Free PDF Editor as an app" icon={Download} onClick={() => void promptInstall()} />}
+      <StripBtn label="Compress" title="Make the PDF smaller" icon={Minimize2} onClick={() => setDialog('compress')} />
+      <StripBtn label="Compare" title="Compare with another PDF" icon={Diff} onClick={() => setDialog('compare')} />
       <StripBtn label="Shortcuts" title="Keyboard shortcuts" icon={Keyboard} onClick={() => setDialog('shortcuts')} />
       <SecurityDialog open={dialog === 'security'} onClose={close} />
       <MetadataDialog open={dialog === 'metadata'} onClose={close} />
       <ImagesToPdfDialog open={dialog === 'images'} onClose={close} />
       <ScanDialog open={dialog === 'scan'} onClose={close} />
+      <CompressDialog open={dialog === 'compress'} onClose={close} />
+      <CompareView open={dialog === 'compare'} onClose={close} />
       {dialog === 'shortcuts' && <ShortcutsDialog onClose={close} />}
     </>
   );
