@@ -12,7 +12,6 @@ import type {
   SignatureObject,
   StampObject,
   TextObject,
-  TextRun,
   WhiteoutObject,
 } from '../../model/types';
 import {
@@ -26,6 +25,9 @@ import {
   stampLabelSize,
 } from '../shapes';
 import type { PathCmd } from '../shapes';
+import { vectorPathCmds } from '../shapes/svgPath';
+import { layoutText } from '../text/layout';
+import { fontManagerMeasurer } from '../text/measure';
 import { Appearance, num } from './appearance';
 import type { Frame } from './appearance';
 
@@ -110,6 +112,18 @@ export function inkAppearance(
     emit(ap, path);
     ap.push('f');
   }
+  return ap.isEmpty ? null : ap;
+}
+
+/** Vector (typed) signature: the same outline the overlay draws, filled with the signature colour. */
+export function signatureVectorAppearance(o: SignatureObject): Appearance | null {
+  if (!o.svgPath || !o.viewBox) return null;
+  const color = opaque(parseColor(o.color)) ?? { r: 0, g: 0, b: 0, a: 1 };
+  const ap = new Appearance();
+  setAlpha(ap, o.opacity, color, color);
+  ap.push(rg(color));
+  emit(ap, vectorPathCmds(o.svgPath, o.viewBox, o.w, o.h));
+  ap.push('f');
   return ap.isEmpty ? null : ap;
 }
 
@@ -266,19 +280,6 @@ export function noteAppearance(o: NoteObject, frame: Frame): Appearance {
 // text boxes
 // ---------------------------------------------------------------------------------------
 
-interface Seg {
-  run: TextRun;
-  text: string;
-  size: number; // effective size (after super/sub scaling)
-  rise: number;
-  width: number;
-  isSpace: boolean;
-}
-interface Line {
-  segs: Seg[];
-  hardEnd: boolean;
-}
-
 export function textFontKeys(o: TextObject): FontKey[] {
   return o.runs.map((r) => ({ family: r.fontFamily, bold: r.bold, italic: r.italic }));
 }
@@ -304,90 +305,17 @@ export function textAppearance(o: TextObject, ctx: BuildCtx): Appearance | null 
     ap.pad = Math.max(ap.pad, bw / 2);
   }
 
-  const pad = o.padding ?? 0;
-  const avail = Math.max(1, o.w - pad * 2);
-  const lhMul = o.lineHeight > 0 ? o.lineHeight : 1.2;
-
-  const measure = (run: TextRun, text: string): Seg => {
-    const font = ctx.fonts.get(run.fontFamily, run.bold, run.italic);
-    const clean = ctx.fonts.sanitize(font, text);
-    const scripted = run.script !== 'normal';
-    const size = scripted ? run.fontSize * 0.65 : run.fontSize;
-    const rise = run.script === 'super' ? run.fontSize * 0.35 : run.script === 'sub' ? -run.fontSize * 0.15 : 0;
-    const width = font.widthOfTextAtSize(clean, size) + run.letterSpacing * [...clean].length;
-    return { run, text: clean, size, rise, width, isSpace: /^\s+$/.test(clean) };
-  };
-
-  // Greedy word wrap.
-  const lines: Line[] = [];
-  let cur: Line = { segs: [], hardEnd: false };
-  let curW = 0;
-  const flush = (hard: boolean): void => {
-    while (cur.segs.length && cur.segs[cur.segs.length - 1]!.isSpace) cur.segs.pop();
-    cur.hardEnd = hard;
-    lines.push(cur);
-    cur = { segs: [], hardEnd: false };
-    curW = 0;
-  };
-  for (const run of o.runs) {
-    const paragraphs = run.text.replace(/\r\n?/g, '\n').split('\n');
-    paragraphs.forEach((para, pi) => {
-      if (pi > 0) flush(true);
-      for (const tok of para.match(/\s+|\S+/g) ?? []) {
-        const token = tok.replace(/\t/g, '  ');
-        let seg = measure(run, token);
-        if (seg.isSpace) {
-          if (cur.segs.length === 0) continue; // no leading space after a wrap
-          cur.segs.push(seg);
-          curW += seg.width;
-          continue;
-        }
-        if (curW + seg.width > avail && cur.segs.length) flush(false);
-        // break over-long words by character
-        while (seg.width > avail && [...seg.text].length > 1) {
-          const chars = [...seg.text];
-          let n = chars.length - 1;
-          while (n > 1 && measure(run, chars.slice(0, n).join('')).width > avail) n--;
-          const head = measure(run, chars.slice(0, n).join(''));
-          cur.segs.push(head);
-          curW += head.width;
-          flush(false);
-          seg = measure(run, chars.slice(n).join(''));
-        }
-        cur.segs.push(seg);
-        curW += seg.width;
-      }
-    });
-  }
-  if (cur.segs.length || lines.length === 0) flush(true);
-
-  const firstRun = o.runs[0];
-  const defaultSize = firstRun?.fontSize ?? 12;
-  let cursorTop = hh - pad;
-  for (const line of lines) {
-    const segsForSize = line.segs.filter((s) => !s.isSpace);
-    const lineSize = Math.max(
-      segsForSize.length ? Math.max(...segsForSize.map((s) => s.run.fontSize)) : defaultSize,
-      1,
-    );
-    const lh = lineSize * lhMul;
-    const baseline = cursorTop - (lh - lineSize) / 2 - lineSize * 0.78;
-    cursorTop -= lh;
-
-    let width = line.segs.reduce((a, s) => a + s.width, 0);
-    let extraPerSpace = 0;
-    const spaces = line.segs.filter((s) => s.isSpace).length;
-    if (o.align === 'justify' && !line.hardEnd && spaces > 0 && width < avail) {
-      extraPerSpace = (avail - width) / spaces;
-      width = avail;
-    }
-    let x =
-      o.align === 'center' ? -hw + pad + (avail - width) / 2 : o.align === 'right' ? hw - pad - width : -hw + pad;
-    ap.expand(x, baseline - lineSize * 0.25);
+  // Line breaking / alignment come from the shared layout (also used by the on-screen renderer).
+  const layout = layoutText(o, fontManagerMeasurer(ctx.fonts));
+  for (const line of layout.lines) {
+    const baseline = hh - line.baseline; // layout is y-down from the box top; local space is y-up
+    const sized = line.segs.filter((s) => !s.isSpace);
+    const lineSize = Math.max(...sized.map((s) => s.size), 1);
+    ap.expand(-hw + line.x, baseline - lineSize * 0.25);
     for (const seg of line.segs) {
       const run = seg.run;
       const col = opaque(parseColor(run.color)) ?? { r: 0, g: 0, b: 0, a: 1 };
-      const segW = seg.width + (seg.isSpace ? extraPerSpace : 0);
+      const x = -hw + seg.x;
       const y = baseline + seg.rise;
       if (!seg.isSpace && seg.text) {
         const font = ctx.fonts.get(run.fontFamily, run.bold, run.italic);
@@ -401,22 +329,22 @@ export function textAppearance(o: TextObject, ctx: BuildCtx): Appearance | null 
           'ET',
         );
       }
-      if ((run.underline || run.strike) && segW > 0) {
+      if ((run.underline || run.strike) && seg.width > 0) {
         const t = Math.max(0.5, seg.size * 0.06);
         ap.push('q', RG(col), `${num(t)} w`);
         if (run.underline) {
-          ap.push(`${num(x)} ${num(y - seg.size * 0.12)} m ${num(x + segW)} ${num(y - seg.size * 0.12)} l S`);
+          ap.push(`${num(x)} ${num(y - seg.size * 0.12)} m ${num(x + seg.width)} ${num(y - seg.size * 0.12)} l S`);
         }
         if (run.strike) {
-          ap.push(`${num(x)} ${num(y + seg.size * 0.3)} m ${num(x + segW)} ${num(y + seg.size * 0.3)} l S`);
+          ap.push(`${num(x)} ${num(y + seg.size * 0.3)} m ${num(x + seg.width)} ${num(y + seg.size * 0.3)} l S`);
         }
         ap.push('Q');
       }
-      x += segW;
     }
   }
   return ap;
 }
+
 
 // ---------------------------------------------------------------------------------------
 // prepass helpers
@@ -438,7 +366,7 @@ export function fontKeysFor(o: EditorObject): FontKey[] {
 export function imageUrlFor(o: EditorObject): string | null {
   if (o.type === 'image') return o.dataUrl;
   if (o.type === 'stamp') return o.dataUrl ?? null;
-  if (o.type === 'signature' && !o.ink?.length) return o.dataUrl ?? null;
+  if (o.type === 'signature' && !o.ink?.length && !o.svgPath) return o.dataUrl ?? null;
   return null;
 }
 

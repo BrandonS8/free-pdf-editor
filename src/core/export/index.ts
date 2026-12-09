@@ -28,9 +28,12 @@
  */
 import { EncryptedPDFError, PDFDict, PDFDocument, PDFName, degrees, drawObject, popGraphicsState, pushGraphicsState } from '@cantoo/pdf-lib';
 import type { PDFImage, PDFPage, PDFRef } from '@cantoo/pdf-lib';
+import { toPdfColor } from '../color';
+import { applyTextEdits } from '../content';
+import type { FallbackDraw, ImageProcessor } from '../content';
 import { FontManager } from '../fonts';
 import type { FontKey, FontResolver } from '../fonts';
-import type { DocState, EditorObject, PageRef, SourceId } from '../../model/types';
+import type { DocState, EditorObject, PageRef, SourceId, TextEditObject } from '../../model/types';
 import { compareZ } from '../../model/order';
 import { Frame } from './appearance';
 import type { Appearance } from './appearance';
@@ -44,6 +47,7 @@ import {
   redactAppearance,
   shapeAppearance,
   signatureInk,
+  signatureVectorAppearance,
   stampAppearance,
   textAppearance,
   whiteoutAppearance,
@@ -67,6 +71,8 @@ export interface ExportOptions {
   flatten: boolean;
   embedState: boolean;
   fontResolver?: FontResolver;
+  /** Re-encodes images the content engine cannot redact itself (browser: `createCanvasImageProcessor`). */
+  imageProcessor?: ImageProcessor;
 }
 
 export interface ExportResult {
@@ -201,29 +207,140 @@ function paintForm(page: PDFPage, ref: PDFRef): void {
   page.pushOperators(pushGraphicsState(), drawObject(name), popGraphicsState());
 }
 
+const clip = (t: string): string => (t.length > 40 ? `${t.slice(0, 37)}...` : t);
+
+/** True when the user changed the look (font, size, weight, colour) of the edited text. */
+function restyledEdit(o: TextEditObject): boolean {
+  const b = o.baseStyle;
+  if (!b) return false;
+  return (
+    b.fontFamily !== o.fontFamily ||
+    Math.abs(b.fontSize - o.fontSize) > 0.5 ||
+    b.bold !== o.bold ||
+    b.italic !== o.italic ||
+    b.color.toLowerCase() !== o.color.toLowerCase()
+  );
+}
+
+function fallbackWarning(o: TextEditObject, reason: string, missing: string[] | undefined, pageIndex: number): string {
+  const why =
+    reason === 'restyled'
+      ? 'because its font, size or colour was changed'
+      : missing?.length
+        ? `because the original font cannot draw ${missing.slice(0, 6).map((c) => `"${c}"`).join(' ')}`
+        : 'because the original font cannot draw the new text';
+  return `Page ${pageIndex + 1}: "${clip(o.replacement)}" is drawn with a substitute font ${why}, so it may look slightly different from the surrounding text.`;
+}
+
+/**
+ * Edits of existing text. Must run before anything is appended to the page content, because the
+ * run references are op indices into the original content. Returns replacement text that has to be
+ * drawn (glyphs missing from the original font, or restyled text), keyed by object id.
+ */
+function applyTextEditObjects(
+  out: PDFDocument,
+  doc: DocState,
+  objectsByPage: Map<string, EditorObject[]>,
+  warnings: string[],
+): Map<string, FallbackDraw> {
+  const draws = new Map<string, FallbackDraw>();
+  doc.pages.forEach((pageRef, pageIndex) => {
+    const edits = (objectsByPage.get(pageRef.id) ?? []).filter(
+      (o): o is TextEditObject => o.type === 'textEdit' && (o.replacement !== o.original || restyledEdit(o)),
+    );
+    if (edits.length === 0) return;
+    try {
+      const outcomes = applyTextEdits(
+        out,
+        pageIndex,
+        edits.map((o) => ({
+          selector: { streamKey: o.runRef.streamKey, opStart: o.runRef.opStart, opEnd: o.runRef.opEnd },
+          newText: o.replacement,
+          style: { fontSize: o.fontSize, bold: o.bold, italic: o.italic, forceDraw: restyledEdit(o) },
+        })),
+      );
+      outcomes.forEach((res, i) => {
+        const o = edits[i]!;
+        if (res.status === 'fallback') {
+          draws.set(o.id, res.draw);
+          warnings.push(fallbackWarning(o, res.reason, res.missing, pageIndex));
+        } else if (res.status === 'failed') {
+          warnings.push(`Page ${pageIndex + 1}: could not edit the text "${clip(o.original)}" (${res.reason}); it was left unchanged.`);
+        }
+      });
+    } catch (e) {
+      warnings.push(`Text edits on page ${pageIndex + 1} were not applied: ${(e as Error).message}`);
+    }
+  });
+  return draws;
+}
+
 const ANNOT_TYPES_FLATTEN_ALWAYS = new Set(['text', 'image', 'signature', 'whiteout', 'redact']);
+
+/** Draw replacement text where the original run was (it has been removed from the content). */
+function drawReplacementText(
+  page: PDFPage,
+  o: TextEditObject,
+  d: FallbackDraw,
+  fonts: FontManager,
+  origin: { x: number; top: number },
+): void {
+  const font = fonts.get(o.fontFamily, o.bold, o.italic);
+  // The user may have moved the object: offset from where the run originally was (model coords).
+  const modelX = d.bbox.x - origin.x;
+  const modelY = origin.top - (d.bbox.y + d.bbox.h);
+  const { color, alpha } = toPdfColor(o.color);
+  const size = o.fontSize > 0 ? o.fontSize : d.fontSize;
+  const lines = d.text.split(/\r?\n/);
+  lines.forEach((line, i) => {
+    page.drawText(fonts.sanitize(font, line), {
+      x: d.x + (o.x - modelX),
+      y: d.y - (o.y - modelY) - i * size * 1.2,
+      size,
+      font,
+      color,
+      opacity: alpha * o.opacity,
+      rotate: degrees((d.angle * 180) / Math.PI),
+    });
+  });
+}
 
 export async function exportPdf(doc: DocState, opts: ExportOptions): Promise<ExportResult> {
   const warnings: string[] = [];
   const loaded = await loadSources(doc, warnings);
   const { out, pages: outPages } = await assemblePages(doc, loaded);
 
-  // Forms first (so flattening them happens before we add our own annotations).
-  await applyFormValues(out, doc.formValues, opts.flatten, warnings);
-
-  // Pre-embed fonts and images (async work) so drawing is synchronous.
   const objectsByPage = new Map<string, EditorObject[]>();
   for (const o of Object.values(doc.objects)) {
     const list = objectsByPage.get(o.pageId) ?? [];
     list.push(o);
     objectsByPage.set(o.pageId, list);
   }
+  // Existing-text edits first: their op indices refer to the untouched source content.
+  const textDraws = applyTextEditObjects(out, doc, objectsByPage, warnings);
+
+  // Forms first (so flattening them happens before we add our own annotations).
+  await applyFormValues(out, doc.formValues, opts.flatten, warnings);
+
+  // True redaction (after form flattening so flattened values are removed too, before our own
+  // objects are drawn so the redaction boxes stay).
+  const regions: RedactionRegion[] = [];
+  doc.pages.forEach((pageRef, pageIndex) => {
+    const cb = outPages[pageIndex]!.getCropBox();
+    for (const o of objectsByPage.get(pageRef.id) ?? []) {
+      if (o.type === 'redact') regions.push({ pageIndex, x: cb.x + o.x, y: cb.y + cb.height - o.y - o.h, width: o.w, height: o.h });
+    }
+  });
+  for (const w of await applyRedactions(out, regions, { imageProcessor: opts.imageProcessor })) warnings.push(w);
+
+  // Pre-embed fonts and images (async work) so drawing is synchronous.
   const fonts = new FontManager(out, opts.fontResolver, warnings);
   const fontKeys: FontKey[] = [];
   const imageUrls = new Set<string>();
   for (const p of doc.pages) {
     for (const o of objectsByPage.get(p.id) ?? []) {
       fontKeys.push(...fontKeysFor(o));
+      if (o.type === 'textEdit' && textDraws.has(o.id)) fontKeys.push({ family: o.fontFamily, bold: o.bold, italic: o.italic });
       const u = imageUrlFor(o);
       if (u) imageUrls.add(u);
     }
@@ -242,8 +359,6 @@ export async function exportPdf(doc: DocState, opts: ExportOptions): Promise<Exp
   const bctx: BuildCtx = { fonts, images, warnings };
 
   const pageRefs = outPages.map((p) => p.ref);
-  const redactions: RedactionRegion[] = [];
-  let skippedTextEdits = 0;
 
   doc.pages.forEach((pageRef: PageRef, pageIndex) => {
     const page = outPages[pageIndex]!;
@@ -264,7 +379,11 @@ export async function exportPdf(doc: DocState, opts: ExportOptions): Promise<Exp
 
     for (const o of objs) {
       if (o.type === 'textEdit') {
-        skippedTextEdits++; // TODO(content engine): rewrite the source content stream.
+        const draw = textDraws.get(o.id);
+        if (draw) {
+          isolate();
+          drawReplacementText(page, o, draw, fonts, { x: originX, top });
+        }
         continue;
       }
       const frame = new Frame(o, originX, top, o.type === 'link');
@@ -295,13 +414,6 @@ export async function exportPdf(doc: DocState, opts: ExportOptions): Promise<Exp
           break;
         case 'redact':
           ap = redactAppearance(o, bctx);
-          redactions.push({
-            pageIndex,
-            x: originX + o.x,
-            y: top - o.y - o.h,
-            width: o.w,
-            height: o.h,
-          });
           break;
         case 'text':
           ap = textAppearance(o, bctx);
@@ -314,6 +426,7 @@ export async function exportPdf(doc: DocState, opts: ExportOptions): Promise<Exp
         case 'signature': {
           const ink = signatureInk(o);
           if (ink) ap = inkAppearance(ink, o.color, 2.5, 'pen', o.opacity, frame);
+          else if (o.svgPath && o.viewBox) ap = signatureVectorAppearance(o);
           else {
             const img = o.dataUrl ? images.get(o.dataUrl) : undefined;
             if (img) ap = imageAppearance(o.w, o.h, o.opacity, img);
@@ -345,11 +458,6 @@ export async function exportPdf(doc: DocState, opts: ExportOptions): Promise<Exp
       paintForm(page, built.ref);
     }
   });
-
-  applyRedactions(out, redactions);
-  if (skippedTextEdits > 0) {
-    warnings.push(`${skippedTextEdits} edit(s) to existing text were not applied (not supported by export yet).`);
-  }
 
   // Metadata
   const md = doc.metadata;

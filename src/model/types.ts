@@ -107,7 +107,14 @@ export interface TextObject extends BaseObject {
   background: string | null;
   border: TextBorder | null;
   padding: number;
+  /** Shrink the text (all sizes scaled equally) until it fits the box height. */
   autoFit: boolean;
+  /** Box width follows the text (wraps only at the page edge). */
+  autoWidth?: boolean;
+  /** Id of the detected form-field target this text was snapped to (see features/forms). */
+  snapTargetId?: string;
+  /** Comb field: one character per cell, centred in its cell. `cellWidth` in points. */
+  comb?: { cells: number; cellWidth: number };
 }
 
 export interface ImageObject extends BaseObject {
@@ -123,6 +130,13 @@ export interface SignatureObject extends BaseObject {
   kind: 'signature' | 'initials';
   ink?: InkObject['points'];
   dataUrl?: string;
+  /**
+   * Vector outline (SVG path data, absolute coordinates, y-down) in a `viewBox.w x viewBox.h`
+   * space with its origin at the top-left; stretched to the object's box. Used for typed
+   * signatures (font glyph outlines). Precedence: `ink`, then `svgPath`, then `dataUrl`.
+   */
+  svgPath?: string;
+  viewBox?: { w: number; h: number };
   color: string;
 }
 
@@ -200,6 +214,14 @@ export interface TextEditObject extends BaseObject {
   color: string;
   bold: boolean;
   italic: boolean;
+  /** Baseline start relative to the box's top-left, model points (content editing view). */
+  baselineOffset?: { x: number; y: number };
+  /** Baseline rotation in degrees, clockwise on screen. */
+  angle?: number;
+  /** Page background colour under the original text (hides the original glyphs in the editor). */
+  background?: string;
+  /** Look of the original text, to detect restyling (font/size/weight/colour). */
+  baseStyle?: { fontFamily: string; fontSize: number; bold: boolean; italic: boolean; color: string };
 }
 
 export type EditorObject =

@@ -11,6 +11,7 @@ import {
   stampLabelSize,
   toSvgPath,
 } from '../../../core/shapes';
+import { vectorPathCmds } from '../../../core/shapes/svgPath';
 import type { PathCmd } from '../../../core/shapes';
 import type {
   EditorObject,
@@ -174,10 +175,21 @@ export const ImageView = memo(function ImageView({ o, interactive }: ViewProps<E
 
 export const SignatureView = memo(function SignatureView({ o, interactive }: ViewProps<SignatureObject>) {
   const hasInk = !!o.ink?.length;
+  const vector = useMemo(
+    () => (!hasInk && o.svgPath && o.viewBox ? toSvgPath(vectorPathCmds(o.svgPath, o.viewBox, o.w, o.h)) : null),
+    [hasInk, o.svgPath, o.viewBox, o.w, o.h],
+  );
+  const vp = paintOf(o.color, '#000000') ?? { color: '#000', alpha: 1 };
   return (
     <ObjectGroup o={o} interactive={interactive}>
       {hasInk ? (
         <InkPaths strokes={o.ink!} width={2.5} mode="pen" color={o.color} opacity={o.opacity} cx={o.x + o.w / 2} cy={o.y + o.h / 2} />
+      ) : vector ? (
+        <>
+          <path d={vector} fill={vp.color} fillOpacity={clamp01(o.opacity * vp.alpha)} />
+          {/* transparent body so the whole signature is hittable */}
+          <rect x={-o.w / 2} y={-o.h / 2} width={o.w} height={o.h} fill="transparent" />
+        </>
       ) : o.dataUrl ? (
         <Img o={o} url={o.dataUrl} />
       ) : (
