@@ -14,3 +14,54 @@ body {
   margin: 0;
   -webkit-text-size-adjust: 100%;
 }
+
+/* Safe areas for notched phones. */
+.safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.safe-x {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* pdf.js text layer: transparent, selectable text positioned over the canvas. */
+.textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: CanvasText;
+  z-index: 1;
+}
+.textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+.textLayer ::selection {
+  background: rgba(0, 100, 255, 0.3);
+}
+.textLayer .search-hit {
+  color: transparent;
+  background: rgba(255, 213, 0, 0.45);
+  border-radius: 2px;
+}
+.textLayer .search-hit-current {
+  background: rgba(255, 130, 0, 0.6);
+  outline: 2px solid rgba(255, 130, 0, 0.9);
+}
+[data-overlay] {
+  z-index: 2;
+}
+
+:focus-visible {
+  outline-color: #3b82f6;
+}

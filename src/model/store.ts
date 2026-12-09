@@ -52,6 +52,7 @@ export interface EditorState {
   select: (ids: string[]) => void;
   setTool: (tool: ToolId) => void;
   setZoom: (zoom: number) => void;
+  setCurrentPage: (pageId: string | null) => void;
 }
 
 const initialUi = (): UiState => ({
@@ -174,4 +175,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   select: (ids) => set({ ui: { ...get().ui, selection: ids } }),
   setTool: (tool) => set({ ui: { ...get().ui, tool } }),
   setZoom: (zoom) => set({ ui: { ...get().ui, zoom } }),
+  setCurrentPage: (pageId) => {
+    if (get().ui.currentPageId !== pageId) set({ ui: { ...get().ui, currentPageId: pageId } });
+  },
 }));

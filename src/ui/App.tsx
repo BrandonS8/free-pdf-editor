@@ -1,49 +1,70 @@
-import { useCallback, useRef, useState } from 'react';
-import type { ChangeEvent, DragEvent } from 'react';
+import { useRef } from 'react';
+import type { ChangeEvent } from 'react';
+import { openFiles, useOpenStatus } from '../model/openDocument';
+import { useEditorStore } from '../model/store';
+import { Editor } from './Editor';
+import { PasswordDialog } from './PasswordDialog';
+import { StatusBanner } from './StatusBanner';
 import { strings } from './strings';
-
-function isPdf(file: File): boolean {
-  return file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-}
+import { useGlobalFileInput } from './useGlobalFileInput';
 
 export function App() {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [dragging, setDragging] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const { dragging } = useGlobalFileInput();
+  const firstPageId = useEditorStore((s) => s.doc.pages[0]?.id ?? null);
+  const hasDoc = useEditorStore((s) => s.doc.pages.length > 0);
+  const busy = useOpenStatus((s) => s.busy);
 
-  const handleFile = useCallback((file: File | undefined) => {
-    if (!file) return;
-    setMessage(isPdf(file) ? strings.landing.opened(file.name) : strings.landing.notPdf);
-  }, []);
-
+  const openPicker = () => inputRef.current?.click();
   const onChange = (e: ChangeEvent<HTMLInputElement>) => {
-    handleFile(e.target.files?.[0]);
+    const files = Array.from(e.target.files ?? []);
     e.target.value = '';
-  };
-
-  const onDrop = (e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setDragging(false);
-    handleFile(e.dataTransfer.files[0]);
+    // With a document open, extra PDFs from the picker replace it unless it is "Add files".
+    if (files.length) void openFiles(files);
   };
 
   return (
-    <div
-      className="flex min-h-dvh flex-col bg-slate-50 text-slate-900 dark:bg-slate-900 dark:text-slate-100"
-      onDragOver={(e) => {
-        e.preventDefault();
-        setDragging(true);
-      }}
-      onDragLeave={(e) => {
-        if (e.currentTarget === e.target) setDragging(false);
-      }}
-      onDrop={onDrop}
-    >
-      <header className="flex items-center border-b border-slate-200 bg-white px-4 pt-[env(safe-area-inset-top)] dark:border-slate-700 dark:bg-slate-800">
+    <>
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        accept="application/pdf,.pdf"
+        className="hidden"
+        data-testid="file-input"
+        onChange={onChange}
+      />
+      {hasDoc ? (
+        <div className="flex h-dvh flex-col">
+          <StatusBanner />
+          <div className="min-h-0 flex-1">
+            <Editor key={firstPageId} onOpen={openPicker} />
+          </div>
+        </div>
+      ) : (
+        <Landing onOpen={openPicker} busy={busy} dragging={dragging} />
+      )}
+      <PasswordDialog />
+      {dragging && (
+        <div
+          className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-blue-600/20 text-2xl font-semibold text-blue-900 backdrop-blur-sm dark:text-blue-100"
+          role="status"
+        >
+          {strings.landing.dropOverlay}
+        </div>
+      )}
+    </>
+  );
+}
+
+function Landing({ onOpen, busy, dragging }: { onOpen: () => void; busy: boolean; dragging: boolean }) {
+  return (
+    <div className="flex min-h-dvh flex-col bg-slate-50 text-slate-900 dark:bg-slate-900 dark:text-slate-100">
+      <header className="safe-top flex items-center border-b border-slate-200 bg-white px-4 dark:border-slate-700 dark:bg-slate-800">
         <h1 className="py-3 text-lg font-semibold tracking-tight">{strings.appName}</h1>
       </header>
-
-      <main className="flex flex-1 items-center justify-center p-4 sm:p-8">
+      <StatusBanner />
+      <main className="safe-bottom flex flex-1 items-center justify-center p-4 sm:p-8">
         <section
           className={`flex w-full max-w-xl flex-col items-center gap-5 rounded-2xl border-2 border-dashed p-8 text-center sm:p-12 ${
             dragging
@@ -52,18 +73,11 @@ export function App() {
           }`}
         >
           <h2 className="text-2xl font-semibold sm:text-3xl">{strings.landing.headline}</h2>
-          <input
-            ref={inputRef}
-            type="file"
-            accept="application/pdf,.pdf"
-            className="hidden"
-            data-testid="file-input"
-            onChange={onChange}
-          />
           <button
             type="button"
-            onClick={() => inputRef.current?.click()}
-            className="min-h-14 w-full rounded-xl bg-blue-600 px-8 text-xl font-semibold text-white shadow hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:w-auto"
+            onClick={onOpen}
+            disabled={busy}
+            className="min-h-14 w-full rounded-xl bg-blue-600 px-8 text-xl font-semibold text-white shadow hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:opacity-60 sm:w-auto"
           >
             {strings.landing.openPdf}
           </button>
@@ -71,11 +85,6 @@ export function App() {
           <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
             {strings.landing.privacy}
           </p>
-          {message && (
-            <p role="status" className="text-sm text-slate-700 dark:text-slate-300">
-              {message}
-            </p>
-          )}
         </section>
       </main>
     </div>

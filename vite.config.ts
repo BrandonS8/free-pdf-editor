@@ -1,11 +1,65 @@
 /// <reference types="vitest/config" />
+import { createRequire } from 'node:module';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { defineConfig } from 'vite';
+import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
+/** pdf.js runtime data folders that must be reachable by URL (CJK CMaps, standard fonts, wasm, ICC). */
+const PDFJS_ASSET_DIRS = ['cmaps', 'standard_fonts', 'wasm', 'iccs'] as const;
+
+function walk(dir: string, rel = ''): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) out.push(...walk(full, `${rel}${name}/`));
+    else out.push(`${rel}${name}`);
+  }
+  return out;
+}
+
+/**
+ * Serves (dev) and emits (build) `pdfjs/<dir>/...` from node_modules/pdfjs-dist so CJK and
+ * standard-font PDFs render fully offline. Referenced relative to the document base.
+ */
+function pdfjsAssets(): Plugin {
+  const pkgDir = dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'));
+  return {
+    name: 'pdfjs-assets',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = (req.url ?? '').split('?')[0] ?? '';
+        const m = /^\/pdfjs\/(cmaps|standard_fonts|wasm|iccs)\/([^/]+)$/.exec(url);
+        const dir = m?.[1];
+        const file = m?.[2];
+        if (!dir || !file || file.includes('..')) return next();
+        const full = join(pkgDir, dir, decodeURIComponent(file));
+        if (!existsSync(full)) return next();
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.end(readFileSync(full));
+      });
+    },
+    generateBundle() {
+      for (const dir of PDFJS_ASSET_DIRS) {
+        const root = join(pkgDir, dir);
+        if (!existsSync(root)) continue;
+        for (const rel of walk(root)) {
+          this.emitFile({
+            type: 'asset',
+            fileName: `pdfjs/${dir}/${rel}`,
+            source: readFileSync(join(root, rel)),
+          });
+        }
+      }
+    },
+  };
+}
+
 export default defineConfig({
   base: './',
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), pdfjsAssets()],
   build: {
     target: 'es2020',
   },
