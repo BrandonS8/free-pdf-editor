@@ -12,7 +12,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "fixtures": "node scripts/make-fixtures.ts"
   },
   "dependencies": {
     "@cantoo/fontkit": "2.0.12",
