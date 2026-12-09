@@ -56,7 +56,6 @@ function base(
     Subtype: subtype,
     F: 4,
     NM: PDFString.of(o.id),
-    CA: o.opacity,
   };
   if (ap) {
     d['Rect'] = ap.bbox;
@@ -220,7 +219,6 @@ export function buildLink(
   const xs = corners.map((c) => c[0]);
   const ys = corners.map((c) => c[1]);
   const d = base(ctx, o, 'Link', null);
-  delete d['CA'];
   d['Rect'] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
   d['Border'] = [0, 0, 0];
   if (o.url) {

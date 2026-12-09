@@ -39,6 +39,8 @@ export interface BaseObject {
   rotation: number; // degrees around box center
   opacity: number; // 0..1
   locked?: boolean;
+  /** Stacking order within the page (higher = in front). Defaults to `createdAt`. */
+  z?: number;
   createdAt: number;
 }
 
@@ -180,7 +182,9 @@ export interface LinkObject extends BaseObject {
 export interface TextRunRef {
   source: SourceId;
   sourceIndex: number;
-  contentIndex: number; // index of the content stream
+  contentIndex: number; // index of the content stream (always 0: the engine treats page content as one stream)
+  /** Form XObject path inside the page ("" or undefined = page content), e.g. "Fm0/Fm1". */
+  streamKey?: string;
   opStart: number; // first op index of the run
   opEnd: number; // one past the last op index of the run
 }

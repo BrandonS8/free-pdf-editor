@@ -6,6 +6,9 @@ import { applyHighlights } from './highlight';
 import { canvasOutputScale, displayGeometry, displaySize, modelToDisplayMatrix } from './layout';
 import type { PageMatch } from './search';
 import { getPageText, textItems } from './textCache';
+import { useEditorStore } from '../../model/store';
+import { PageSvgObjects, PageTextObjects } from '../overlay/PageOverlay';
+import { SELECT_TOOL_ID } from '../../tools/select/selectTool';
 
 export interface PageViewProps {
   page: PageRef;
@@ -175,6 +178,9 @@ function PageViewImpl(props: PageViewProps) {
   }, [zoom, settledZoom]);
 
   const matrix = modelToDisplayMatrix(geometry);
+  // With the select tool, painted objects/handles take touches (touch-action: none) while empty
+  // page areas still scroll/pan natively.
+  const selectTool = useEditorStore((s) => s.ui.tool === SELECT_TOOL_ID);
 
   return (
     <div
@@ -196,12 +202,16 @@ function PageViewImpl(props: PageViewProps) {
         data-overlay
         data-page-id={page.id}
         className="pointer-events-none absolute inset-0"
+        style={selectTool ? { touchAction: 'none' } : undefined}
         width={cssW}
         height={cssH}
         viewBox={`0 0 ${size.width} ${size.height}`}
       >
-        <g data-overlay-root transform={`matrix(${matrix.join(' ')})`} />
+        <g data-overlay-root transform={`matrix(${matrix.join(' ')})`}>
+          <PageSvgObjects pageId={page.id} zoom={zoom} />
+        </g>
       </svg>
+      <PageTextObjects pageId={page.id} zoom={zoom} matrix={matrix} />
     </div>
   );
 }

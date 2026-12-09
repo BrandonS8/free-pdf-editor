@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import { reorderObjects } from './order';
+import type { ReorderMode } from './order';
 import { emptyDoc } from './types';
 import type { DocState, EditorObject } from './types';
 
@@ -48,6 +50,12 @@ export interface EditorState {
   addObject: (obj: EditorObject, label?: string) => void;
   updateObject: (id: string, patch: Partial<EditorObject>, label?: string) => void;
   removeObjects: (ids: string[], label?: string) => void;
+  /** Add several objects as one undoable step. */
+  addObjects: (objs: EditorObject[], label?: string) => void;
+  /** Patch several objects as one undoable step. */
+  updateObjects: (patches: Record<string, Partial<EditorObject>>, label?: string) => void;
+  /** Change stacking order (z) of objects within their page. */
+  reorder: (ids: string[], mode: ReorderMode, label?: string) => void;
 
   select: (ids: string[]) => void;
   setTool: (tool: ToolId) => void;
@@ -170,6 +178,36 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       const objects = { ...doc.objects };
       for (const id of present) delete objects[id];
       return { ...doc, objects };
+    }),
+
+  addObjects: (objs, label = 'Add objects') =>
+    get().commit(label, (doc) => {
+      if (objs.length === 0) return doc;
+      const objects = { ...doc.objects };
+      for (const o of objs) objects[o.id] = o;
+      return { ...doc, objects };
+    }),
+
+  updateObjects: (patches, label = 'Edit objects') =>
+    get().commit(label, (doc) => {
+      let objects = doc.objects;
+      for (const [id, patch] of Object.entries(patches)) {
+        const existing = objects[id];
+        if (!existing) continue;
+        const changed = (Object.keys(patch) as (keyof typeof patch)[]).some(
+          (k) => !Object.is(existing[k as keyof EditorObject], patch[k]),
+        );
+        if (!changed) continue;
+        if (objects === doc.objects) objects = { ...doc.objects };
+        objects[id] = { ...existing, ...patch, id: existing.id, type: existing.type } as EditorObject;
+      }
+      return objects === doc.objects ? doc : { ...doc, objects };
+    }),
+
+  reorder: (ids, mode, label = 'Change order') =>
+    get().commit(label, (doc) => {
+      const objects = reorderObjects(doc.objects, ids, mode);
+      return objects === doc.objects ? doc : { ...doc, objects };
     }),
 
   select: (ids) => set({ ui: { ...get().ui, selection: ids } }),

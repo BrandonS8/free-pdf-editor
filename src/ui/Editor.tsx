@@ -1,5 +1,10 @@
 import { useEffect } from 'react';
 import { useEditorStore } from '../model/store';
+import { useSaveShortcut } from '../features/save';
+import { useAutosave } from '../storage';
+import '../features/overlay/devHooks';
+import { PropertiesPanel } from '../features/overlay';
+import { registerBuiltinTools, useToolHost } from '../tools';
 import { Viewer } from '../features/viewer/Viewer';
 import { useSearch } from '../features/viewer/useSearch';
 import { useViewerController } from '../features/viewer/useViewerController';
@@ -8,6 +13,8 @@ import { SearchBar } from './SearchBar';
 import { Sidebar } from './Sidebar';
 import { Toolbar } from './Toolbar';
 
+registerBuiltinTools();
+
 /** The editor shell shown once a document is loaded. Remounted per document. */
 export function Editor({ onOpen }: { onOpen: () => void }) {
   const controller = useViewerController();
@@ -15,6 +22,9 @@ export function Editor({ onOpen }: { onOpen: () => void }) {
   const searchOpen = useViewerStore((s) => s.searchOpen);
   const setSearchOpen = useViewerStore((s) => s.setSearchOpen);
   const search = useSearch(pages, searchOpen);
+  useToolHost(controller.scroller);
+  useSaveShortcut();
+  useAutosave();
 
   // Fresh document: fit to width, unrotated, zoom reset.
   useEffect(() => {
@@ -47,13 +57,14 @@ export function Editor({ onOpen }: { onOpen: () => void }) {
       {searchOpen && <SearchBar search={search} onClose={() => setSearchOpen(false)} />}
       <div className="flex min-h-0 flex-1">
         <Sidebar onSelectPage={controller.scrollToPage} />
-        <div className="flex min-w-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)]">
+        <div className="relative flex min-w-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)]">
           <Viewer
             controller={controller}
             matchesByPage={search.matchesByPage}
             currentHit={search.currentHit}
             focusToken={search.focusToken}
           />
+          <PropertiesPanel />
         </div>
       </div>
     </div>

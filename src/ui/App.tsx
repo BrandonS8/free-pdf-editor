@@ -5,6 +5,7 @@ import { useEditorStore } from '../model/store';
 import { Editor } from './Editor';
 import { PasswordDialog } from './PasswordDialog';
 import { StatusBanner } from './StatusBanner';
+import { RestoreBanner } from '../storage';
 import { strings } from './strings';
 import { useGlobalFileInput } from './useGlobalFileInput';
 
@@ -37,6 +38,7 @@ export function App() {
       {hasDoc ? (
         <div className="flex h-dvh flex-col">
           <StatusBanner />
+          <RestoreBanner />
           <div className="min-h-0 flex-1">
             <Editor key={firstPageId} onOpen={openPicker} />
           </div>
@@ -64,6 +66,7 @@ function Landing({ onOpen, busy, dragging }: { onOpen: () => void; busy: boolean
         <h1 className="py-3 text-lg font-semibold tracking-tight">{strings.appName}</h1>
       </header>
       <StatusBanner />
+      <RestoreBanner />
       <main className="safe-bottom flex flex-1 items-center justify-center p-4 sm:p-8">
         <section
           className={`flex w-full max-w-xl flex-col items-center gap-5 rounded-2xl border-2 border-dashed p-8 text-center sm:p-12 ${

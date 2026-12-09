@@ -31,6 +31,7 @@ import type { PDFImage, PDFPage, PDFRef } from '@cantoo/pdf-lib';
 import { FontManager } from '../fonts';
 import type { FontKey, FontResolver } from '../fonts';
 import type { DocState, EditorObject, PageRef, SourceId } from '../../model/types';
+import { compareZ } from '../../model/order';
 import { Frame } from './appearance';
 import type { Appearance } from './appearance';
 import {
@@ -247,7 +248,7 @@ export async function exportPdf(doc: DocState, opts: ExportOptions): Promise<Exp
   doc.pages.forEach((pageRef: PageRef, pageIndex) => {
     const page = outPages[pageIndex]!;
     page.setRotation(degrees(pageRef.rotation));
-    const objs = (objectsByPage.get(pageRef.id) ?? []).slice().sort((a, b) => a.createdAt - b.createdAt);
+    const objs = (objectsByPage.get(pageRef.id) ?? []).slice().sort(compareZ);
     if (objs.length === 0) return;
     const cb = page.getCropBox();
     const originX = cb.x;

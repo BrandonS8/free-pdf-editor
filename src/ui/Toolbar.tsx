@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { SaveButton } from '../features/save';
+import { useState, useSyncExternalStore } from 'react';
 import {
-  Download,
   FolderOpen,
   Maximize,
   MoveHorizontal,
   PanelLeft,
+  Redo2,
   RotateCw,
   Search,
+  Undo2,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -14,6 +16,7 @@ import { useEditorStore } from '../model/store';
 import { MAX_ZOOM, MIN_ZOOM } from '../features/viewer/zoom';
 import { useViewerStore } from '../features/viewer/viewerStore';
 import type { ViewerController } from '../features/viewer/useViewerController';
+import { listTools, subscribeTools } from '../tools/registry';
 import { IconButton } from './IconButton';
 import { strings } from './strings';
 
@@ -26,6 +29,11 @@ export function Toolbar({ controller, onOpen }: Props) {
   const zoom = useEditorStore((s) => s.ui.zoom);
   const pages = useEditorStore((s) => s.doc.pages);
   const currentId = useEditorStore((s) => s.ui.currentPageId);
+  const activeTool = useEditorStore((s) => s.ui.tool);
+  const setTool = useEditorStore((s) => s.setTool);
+  const canUndo = useEditorStore((s) => s.past.length > 0 || s.previewBase !== null);
+  const canRedo = useEditorStore((s) => s.future.length > 0);
+  const tools = useSyncExternalStore(subscribeTools, listTools, listTools);
   const { fitMode, searchOpen, sidebarOpen, setFitMode, setSearchOpen, setSidebarOpen, rotateView } =
     useViewerStore();
 
@@ -62,6 +70,28 @@ export function Toolbar({ controller, onOpen }: Props) {
       <IconButton label={strings.toolbar.open} onClick={onOpen}>
         <FolderOpen size={20} aria-hidden="true" />
       </IconButton>
+
+      <span className="mx-1 h-6 w-px shrink-0 bg-slate-200 dark:bg-slate-600" aria-hidden="true" />
+
+      <IconButton label={strings.toolbar.undo} disabled={!canUndo} onClick={() => useEditorStore.getState().undo()}>
+        <Undo2 size={20} aria-hidden="true" />
+      </IconButton>
+      <IconButton label={strings.toolbar.redo} disabled={!canRedo} onClick={() => useEditorStore.getState().redo()}>
+        <Redo2 size={20} aria-hidden="true" />
+      </IconButton>
+
+      <div role="group" aria-label={strings.toolbar.tools} data-testid="tool-palette" className="flex shrink-0 items-center gap-0.5">
+        {tools.map((tool) => (
+          <IconButton
+            key={tool.id}
+            label={tool.shortcut ? `${tool.label} (${tool.shortcut.toUpperCase()})` : tool.label}
+            pressed={activeTool === tool.id}
+            onClick={() => setTool(tool.id)}
+          >
+            <tool.icon size={20} aria-hidden={true} />
+          </IconButton>
+        ))}
+      </div>
 
       <span className="mx-1 h-6 w-px shrink-0 bg-slate-200 dark:bg-slate-600" aria-hidden="true" />
 
@@ -129,9 +159,7 @@ export function Toolbar({ controller, onOpen }: Props) {
         <IconButton label={strings.toolbar.search} pressed={searchOpen} onClick={() => setSearchOpen(!searchOpen)}>
           <Search size={20} aria-hidden="true" />
         </IconButton>
-        <IconButton label={strings.toolbar.download} disabled>
-          <Download size={20} aria-hidden="true" />
-        </IconButton>
+        <SaveButton />
       </div>
     </div>
   );
