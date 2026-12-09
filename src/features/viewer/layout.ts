@@ -19,6 +19,27 @@ export function displaySize(page: PageRef, viewRotation: number) {
   return rotatedSize(displayGeometry(page, viewRotation));
 }
 
+/**
+ * Displayed size of the VISIBLE part of a page (its crop, if any) in points. Layout (slots, fit
+ * zoom) uses this; pointer mapping uses {@link displaySize} because the full page is still laid
+ * out inside the clipped frame (see PageView).
+ */
+export function visibleSize(page: PageRef, viewRotation: number) {
+  const g = displayGeometry(page, viewRotation);
+  const c = page.crop;
+  return c ? rotatedSize({ width: c.w, height: c.h, rotation: g.rotation }) : rotatedSize(g);
+}
+
+/** Top-left of the visible region inside the full displayed page, in display points. */
+export function visibleOffset(page: PageRef, viewRotation: number): { x: number; y: number } {
+  const c = page.crop;
+  if (!c) return { x: 0, y: 0 };
+  const g = displayGeometry(page, viewRotation);
+  const a = pdfToScreen({ x: c.x, y: c.y }, g, 1);
+  const b = pdfToScreen({ x: c.x + c.w, y: c.y + c.h }, g, 1);
+  return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) };
+}
+
 export interface PageSlot {
   top: number;
   height: number;
@@ -29,7 +50,7 @@ export function pageSlots(pages: PageRef[], zoom: number, viewRotation: number):
   const gap = PAGE_GAP_PTS * zoom;
   let top = gap;
   return pages.map((p) => {
-    const height = displaySize(p, viewRotation).height * zoom;
+    const height = visibleSize(p, viewRotation).height * zoom;
     const slot = { top, height };
     top += height + gap;
     return slot;

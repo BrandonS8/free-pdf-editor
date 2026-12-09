@@ -56,6 +56,8 @@ import type { BuildCtx } from './appearances';
 import { buildAnnotation, buildLink, buildReplies, hasAnnotationForm } from './annots';
 import type { AnnotCtx } from './annots';
 import { applyFormValues, rebuildAcroForm, stripWidgetPageRefs } from './forms';
+import { applyPageBoxes } from './pageBoxes';
+import { applyPageStamps, docBaseName } from './pageStamps';
 import { applyRedactions } from './redact';
 import type { RedactionRegion } from './redact';
 import { STATE_FILENAME } from './state';
@@ -73,12 +75,50 @@ export interface ExportOptions {
   fontResolver?: FontResolver;
   /** Re-encodes images the content engine cannot redact itself (browser: `createCanvasImageProcessor`). */
   imageProcessor?: ImageProcessor;
+  /** Name used by the `{filename}` stamp token (default: the first source's name). */
+  fileName?: string;
+  /** Also crop the MediaBox (not just the CropBox) of cropped pages. */
+  cropMediaBox?: boolean;
+  /** Password-protect the output (AES-256). Applied last, just before saving. */
+  encryption?: ExportEncryption;
+  /** Drop hidden metadata: every /Info entry except Producer, and the XMP /Metadata stream. */
+  stripMetadata?: boolean;
+}
+
+export interface ExportPermissions {
+  /** 'none' blocks printing entirely. */
+  printing: 'none' | 'lowResolution' | 'highResolution';
+  modifying: boolean;
+  copying: boolean;
+  annotating: boolean;
+  fillingForms: boolean;
+  contentAccessibility: boolean;
+  documentAssembly: boolean;
+}
+
+export interface ExportEncryption {
+  /** Needed to open the file. Omit to set only an owner password (permissions only). */
+  userPassword?: string;
+  ownerPassword: string;
+  permissions: ExportPermissions;
 }
 
 export interface ExportResult {
   bytes: Uint8Array;
   /** Non-fatal problems (unsupported characters, missing fields, skipped items). */
   warnings: string[];
+}
+
+function stripDocumentMetadata(pdf: PDFDocument): void {
+  const ctx = pdf.context;
+  const infoRef = ctx.trailerInfo.Info;
+  const info = infoRef ? ctx.lookup(infoRef) : undefined;
+  if (info instanceof PDFDict) {
+    for (const key of info.keys()) {
+      if (key.decodeText() !== 'Producer') info.delete(key);
+    }
+  }
+  pdf.catalog.delete(PDFName.of('Metadata'));
 }
 
 function decodeDataUrl(url: string): { bytes: Uint8Array; kind: 'png' | 'jpg' | null } | null {
@@ -442,13 +482,14 @@ export async function exportPdf(doc: DocState, opts: ExportOptions): Promise<Exp
       if (!ap || ap.isEmpty) continue;
       const built = ap.finish(out, frame);
 
-      const asAnnot = !opts.flatten && hasAnnotationForm(o) && !ANNOT_TYPES_FLATTEN_ALWAYS.has(o.type);
+      const asAnnot =
+        !opts.flatten && hasAnnotationForm(o) && !ANNOT_TYPES_FLATTEN_ALWAYS.has(o.type) && !pageRef.resize;
       if (asAnnot) {
         const dict = buildAnnotation(annotCtx, o, built);
         if (dict) {
           const ref = out.context.register(dict);
           page.node.addAnnot(ref);
-          if (o.type === 'note') {
+          if (o.type === 'note' || o.type === 'markup') {
             for (const r of buildReplies(annotCtx, o, ref, built.bbox)) page.node.addAnnot(out.context.register(r));
           }
           continue;
@@ -459,7 +500,16 @@ export async function exportPdf(doc: DocState, opts: ExportOptions): Promise<Exp
     }
   });
 
-  // Metadata
+  // Page-level geometry (crop / resize) and stamps (headers, footers, Bates, watermarks).
+  await applyPageBoxes(out, doc.pages, outPages, warnings, {
+    cropMediaBox: opts.cropMediaBox,
+    embedState: opts.embedState,
+    pageHasObjects: (id) => (objectsByPage.get(id)?.length ?? 0) > 0,
+  });
+  await applyPageStamps(out, doc, outPages, { fileName: opts.fileName ?? docBaseName(doc) }, warnings);
+
+  // Metadata. Strip first so fields the user typed (doc.metadata) survive the strip.
+  if (opts.stripMetadata) stripDocumentMetadata(out);
   const md = doc.metadata;
   if (md.title !== undefined) out.setTitle(md.title);
   if (md.author !== undefined) out.setAuthor(md.author);
@@ -473,7 +523,7 @@ export async function exportPdf(doc: DocState, opts: ExportOptions): Promise<Exp
     );
   }
   out.setProducer('Free PDF Editor');
-  out.setModificationDate(new Date());
+  if (!opts.stripMetadata) out.setModificationDate(new Date());
 
   if (out.getAttachments().some((a) => a.name === STATE_FILENAME)) out.detach(STATE_FILENAME);
   if (opts.embedState) {
@@ -487,6 +537,25 @@ export async function exportPdf(doc: DocState, opts: ExportOptions): Promise<Exp
       description: 'Free PDF Editor editable state',
       creationDate: new Date(),
       modificationDate: new Date(),
+    });
+  }
+
+  if (opts.encryption) {
+    const e = opts.encryption;
+    const p = e.permissions;
+    out.encrypt({
+      userPassword: e.userPassword,
+      ownerPassword: e.ownerPassword,
+      algorithm: 'AES-256',
+      permissions: {
+        printing: p.printing === 'none' ? false : p.printing,
+        modifying: p.modifying,
+        copying: p.copying,
+        annotating: p.annotating,
+        fillingForms: p.fillingForms,
+        contentAccessibility: p.contentAccessibility,
+        documentAssembly: p.documentAssembly,
+      },
     });
   }
 

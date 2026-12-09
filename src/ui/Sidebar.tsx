@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import { Outline } from '../features/viewer/Outline';
+import { PagesHost } from '../features/pages/PagesHost';
 import { Thumbnails } from '../features/viewer/Thumbnails';
 import { useViewerStore } from '../features/viewer/viewerStore';
 import type { SidebarTab } from '../features/viewer/viewerStore';
@@ -65,6 +66,7 @@ export function Sidebar({ onSelectPage }: { onSelectPage: (index: number) => voi
         </div>
         {tab === 'thumbnails' ? <Thumbnails onSelect={select} /> : <Outline onSelect={select} />}
       </aside>
+      <PagesHost onGoToPage={onSelectPage} />
     </>
   );
 }

@@ -21,6 +21,54 @@ export interface PageRef {
   width: number; // unrotated view-box size in points
   height: number;
   rotation: PageRotation; // total rotation (original /Rotate + user)
+  /**
+   * Visible region (model coordinates: points, y-down, unrotated, relative to the view box).
+   * Applied at export as the CropBox; the viewer clips to it. Object coordinates do not change.
+   */
+  crop?: { x: number; y: number; w: number; h: number };
+  /**
+   * Export-only: scale the (cropped) page content into a page of this unrotated size.
+   * Annotations are flattened and links/form fields on the page are dropped.
+   */
+  resize?: { width: number; height: number };
+}
+
+export type StampPosition =
+  | 'top-left'
+  | 'top-center'
+  | 'top-right'
+  | 'bottom-left'
+  | 'bottom-center'
+  | 'bottom-right';
+
+export type StampFont = 'Helvetica' | 'Times' | 'Courier';
+
+/**
+ * Header/footer, page number, Bates or watermark applied to pages at export time (and previewed
+ * on screen). Text supports `{page}`, `{pages}`, `{date}`, `{filename}` and `{bates}`.
+ */
+export interface PageStamp {
+  id: string;
+  kind: 'text' | 'watermark-text' | 'watermark-image';
+  text: string;
+  position: StampPosition; // 'text' kind only
+  margin: number; // points from the page edge ('text' kind)
+  font: StampFont;
+  bold: boolean;
+  italic: boolean;
+  size: number;
+  color: string;
+  opacity: number; // 0..1
+  /** Page range such as "1-3,5"; empty = all pages. */
+  range: string;
+  behind: boolean;
+  /** Watermarks: degrees, counter-clockwise on screen. */
+  angle: number;
+  /** Watermark image (PNG/JPEG data URL) and its width as a fraction of the page width. */
+  dataUrl?: string;
+  imageScale?: number;
+  /** Bates numbering used by the `{bates}` token. */
+  bates?: { prefix: string; start: number; digits: number };
 }
 
 export interface Point {
@@ -123,6 +171,8 @@ export interface ImageObject extends BaseObject {
   mime: string;
   naturalW: number;
   naturalH: number;
+  /** Resize keeps the aspect ratio unless this is false (Shift inverts while dragging). */
+  lockAspect?: boolean;
 }
 
 export interface SignatureObject extends BaseObject {
@@ -146,6 +196,8 @@ export interface StampObject extends BaseObject {
   color: string;
   preset?: string;
   dataUrl?: string;
+  /** Second line (date/time and/or user name), already formatted. */
+  subtitle?: string;
 }
 
 export interface NoteReply {
@@ -161,6 +213,8 @@ export interface NoteObject extends BaseObject {
   color: string;
   author: string;
   replies: NoteReply[];
+  /** Thread marked resolved. */
+  resolved?: boolean;
 }
 
 export type MarkupKind = 'highlight' | 'underline' | 'strike' | 'squiggly';
@@ -173,6 +227,13 @@ export interface MarkupObject extends BaseObject {
   markup: MarkupKind;
   quads: Quad[];
   color: string;
+  /** The text the markup covers (for the comments list). */
+  text?: string;
+  /** The user's comment on this markup (exported as the annotation /Contents). */
+  comment?: string;
+  author?: string;
+  replies?: NoteReply[];
+  resolved?: boolean;
 }
 
 export interface WhiteoutObject extends BaseObject {
@@ -255,6 +316,8 @@ export interface DocState {
   objects: Record<string, EditorObject>;
   formValues: Record<string, FormValue>; // AcroForm field name -> value
   metadata: DocMetadata;
+  /** Header/footer/watermark stamps applied at export (see {@link PageStamp}). */
+  pageStamps?: PageStamp[];
 }
 
 export const emptyDoc = (): DocState => ({

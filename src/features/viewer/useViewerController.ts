@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useEditorStore } from '../../model/store';
-import { currentPageIndex, pageSlots, PAGE_GAP_PTS, displaySize } from './layout';
+import { currentPageIndex, pageSlots, PAGE_GAP_PTS, visibleSize } from './layout';
 import {
   anchoredScroll,
   clampZoom,
@@ -144,7 +144,7 @@ export function useViewerController(): ViewerController {
     let maxW = 0;
     let maxH = 0;
     for (const p of pages) {
-      const s = displaySize(p, viewRotation);
+      const s = visibleSize(p, viewRotation);
       maxW = Math.max(maxW, s.width);
       maxH = Math.max(maxH, s.height);
     }

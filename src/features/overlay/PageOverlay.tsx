@@ -5,6 +5,7 @@ import { compareZ } from '../../model/order';
 import type { EditorObject, TextObject } from '../../model/types';
 import { SELECT_TOOL_ID } from '../../tools/select/selectTool';
 import { SvgObject, TextView } from './render';
+import { PageStampsView } from '../pages/PageStampsView';
 import { SelectionLayer } from './SelectionLayer';
 
 function usePageObjects(pageId: string): EditorObject[] {
@@ -27,6 +28,7 @@ export const PageSvgObjects = memo(function PageSvgObjects({ pageId, zoom }: { p
       {objs.map((o) => (
         <SvgObject key={o.id} o={o} interactive={interactive} />
       ))}
+      <PageStampsView pageId={pageId} />
       <SelectionLayer pageId={pageId} objects={objs} zoom={zoom} />
     </>
   );

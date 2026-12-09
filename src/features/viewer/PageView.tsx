@@ -3,13 +3,21 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { getPdfjs } from '../../core/pdfjs';
 import type { PageRef } from '../../model/types';
 import { applyHighlights } from './highlight';
-import { canvasOutputScale, displayGeometry, displaySize, modelToDisplayMatrix } from './layout';
+import {
+  canvasOutputScale,
+  displayGeometry,
+  displaySize,
+  modelToDisplayMatrix,
+  visibleOffset,
+  visibleSize,
+} from './layout';
 import type { PageMatch } from './search';
 import { getPageText, textItems } from './textCache';
 import { useEditorStore } from '../../model/store';
 import { PageSvgObjects, PageTextObjects } from '../overlay/PageOverlay';
 import { PageFormsLayer } from '../forms/ui/PageFormsLayer';
 import { ContentPageLayer } from '../content/ContentPageLayer';
+import { PageLinksLayer } from '../annotations/PageLinksLayer';
 import { SELECT_TOOL_ID } from '../../tools/select/selectTool';
 
 export interface PageViewProps {
@@ -39,6 +47,10 @@ function PageViewImpl(props: PageViewProps) {
   const size = displaySize(page, viewRotation);
   const cssW = size.width * zoom;
   const cssH = size.height * zoom;
+  // Cropped pages show a clipped window onto the full page frame (pointer maths keeps using the frame).
+  const vis = visibleSize(page, viewRotation);
+  const off = visibleOffset(page, viewRotation);
+  const cropped = !!page.crop;
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasHostRef = useRef<HTMLDivElement>(null);
@@ -186,13 +198,18 @@ function PageViewImpl(props: PageViewProps) {
 
   return (
     <div
+      role="group"
+      aria-label={`Page ${index + 1}`}
+      data-page-window={cropped ? '' : undefined}
+      className={`relative shrink-0 bg-white shadow-md${cropped ? ' overflow-hidden' : ''}`}
+      style={{ width: vis.width * zoom, height: vis.height * zoom }}
+    >
+    <div
       ref={wrapRef}
       data-page-index={index}
       data-page-id={page.id}
-      role="group"
-      aria-label={`Page ${index + 1}`}
-      className="relative shrink-0 bg-white shadow-md"
-      style={{ width: cssW, height: cssH }}
+      className="absolute"
+      style={{ left: -off.x * zoom, top: -off.y * zoom, width: cssW, height: cssH }}
     >
       <div ref={canvasHostRef} className="absolute inset-0" data-canvas-host />
       <div
@@ -216,6 +233,8 @@ function PageViewImpl(props: PageViewProps) {
       <PageTextObjects pageId={page.id} zoom={zoom} matrix={matrix} />
       <ContentPageLayer page={page} zoom={zoom} matrix={matrix} />
       <PageFormsLayer page={page} pdf={pdf} active={active} zoom={zoom} matrix={matrix} />
+      <PageLinksLayer page={page} pdf={pdf} active={active} zoom={zoom} matrix={matrix} />
+    </div>
     </div>
   );
 }
