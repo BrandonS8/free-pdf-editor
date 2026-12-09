@@ -3,7 +3,17 @@ import type { CSSProperties, ReactNode } from 'react';
 import { useEditorStore } from '../../model/store';
 import type { EditorObject } from '../../model/types';
 import { SELECT_TOOL_ID } from '../../tools/select/selectTool';
-import { RESIZE_HANDLES, boxAabb, boxCorners, boxOf, handlePosition, rectToBox } from '../../tools/select/math';
+import {
+  RESIZE_HANDLES,
+  boxAabb,
+  boxCenter,
+  boxCorners,
+  boxOf,
+  handlePosition,
+  rectToBox,
+  rotatePoint,
+} from '../../tools/select/math';
+import { getHandleSet } from '../../tools/select/handles';
 import type { Box, HandleId } from '../../tools/select/math';
 import { useOverlayStore } from './overlayStore';
 import { useCoarsePointer } from './useCoarsePointer';
@@ -59,6 +69,9 @@ export const SelectionLayer = memo(function SelectionLayer({
     const corners = boxCorners(box);
     const poly = corners.map((c) => `${c.x},${c.y}`).join(' ');
     const showHandles = isSelectTool && !locked;
+    // Object-specific handles (polygon vertices, callout tip) from the handle-provider registry.
+    const extra = showHandles && single ? getHandleSet(selected[0]!) : null;
+    const showBox = showHandles && !extra?.replaceBoxHandles;
     chrome = (
       <g data-selection>
         {!single &&
@@ -85,7 +98,7 @@ export const SelectionLayer = memo(function SelectionLayer({
           style={NON_SCALING}
           pointerEvents="none"
         />
-        {showHandles && single && (
+        {showBox && single && (
           <line
             x1={handlePosition(box, 'n', 0).x}
             y1={handlePosition(box, 'n', 0).y}
@@ -97,7 +110,7 @@ export const SelectionLayer = memo(function SelectionLayer({
             pointerEvents="none"
           />
         )}
-        {showHandles &&
+        {showBox &&
           [...RESIZE_HANDLES, ...(single ? (['rot'] as const) : [])].map((h) => {
             const p = handlePosition(box, h, rotOffset);
             const cursor = handleCursor(h, box.rotation);
@@ -123,6 +136,28 @@ export const SelectionLayer = memo(function SelectionLayer({
                     style={NON_SCALING}
                   />
                 )}
+              </g>
+            );
+          })}
+        {extra &&
+          extra.handles.map((h) => {
+            const p = rotatePoint(h.point, boxCenter(box), box.rotation);
+            const size = (h.kind === 'mid' ? 0.7 : 1) * handleSize;
+            return (
+              <g
+                key={h.id}
+                data-handle={h.id}
+                style={{ pointerEvents: 'all', cursor: 'move', touchAction: 'none' }}
+                transform={`translate(${p.x} ${p.y})`}
+              >
+                <circle r={hitSize / 2} fill="transparent" />
+                <circle
+                  r={size / 2 + px}
+                  fill={h.kind === 'mid' ? 'rgba(255,255,255,0.8)' : ACCENT}
+                  stroke={h.kind === 'mid' ? ACCENT : '#fff'}
+                  strokeWidth={1.5}
+                  style={NON_SCALING}
+                />
               </g>
             );
           })}

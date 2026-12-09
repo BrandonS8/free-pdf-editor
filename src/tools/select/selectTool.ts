@@ -3,6 +3,7 @@ import { pageObjects } from '../../model/order';
 import type { EditorObject, PageRef, Point } from '../../model/types';
 import { useOverlayStore } from '../../features/overlay/overlayStore';
 import { clipboardIsEmpty } from '../clipboard';
+import { getMoveSnapHook } from './snapHook';
 import {
   copySelection,
   cutSelection,
@@ -31,6 +32,8 @@ import {
   unionRects,
 } from './math';
 import type { Box, HandleId, Rect } from './math';
+import { beginHandleDrag } from './handles';
+import type { HandleDrag } from './handles';
 
 export const SELECT_TOOL_ID = 'select';
 
@@ -62,7 +65,8 @@ type Gesture =
       moved: boolean;
     }
   | { kind: 'rotate'; pageId: string; origin: EditorObject; startBox: Box; startPt: Point; moved: boolean }
-  | { kind: 'marquee'; pageId: string; start: Point; base: string[]; moved: boolean };
+  | { kind: 'marquee'; pageId: string; start: Point; base: string[]; moved: boolean }
+  | { kind: 'custom'; pageId: string; drag: HandleDrag; moved: boolean };
 
 const store = () => useEditorStore.getState();
 
@@ -81,6 +85,7 @@ export function createSelectTool(): Tool {
     g = null;
     useOverlayStore.getState().setGuides(null);
     useOverlayStore.getState().setMarquee(null);
+    getMoveSnapHook()?.end();
   };
 
   const cancel = (): void => {
@@ -91,6 +96,20 @@ export function createSelectTool(): Tool {
   const down = (e: ToolPointerEvent): boolean => {
     const { doc, ui } = store();
     const selected = ui.selection.map((id) => doc.objects[id]).filter((o): o is EditorObject => !!o);
+
+    // 0. An object-specific handle from a registered provider (polygon vertex, callout tip, ...).
+    if (e.handle && !isHandleId(e.handle) && selected.length === 1 && selected[0]!.pageId === e.pageId) {
+      const o = selected[0]!;
+      const drag = o.locked ? null : beginHandleDrag(o, e.handle);
+      if (drag) {
+        g = { kind: 'custom', pageId: e.pageId, drag, moved: false };
+        return true;
+      }
+      if (o.locked) {
+        g = { kind: 'noop' };
+        return true;
+      }
+    }
 
     // 1. A selection handle.
     if (isHandleId(e.handle) && selected.length > 0 && selected.every((o) => o.pageId === e.pageId)) {
@@ -193,8 +212,23 @@ export function createSelectTool(): Tool {
           if (!e.shiftKey || Math.abs(snap.dy) > 0) dy += snap.dy;
           guides = snap.guides;
         }
+        // Feature hook (form targets): may override the drag so text lands on a detected field.
+        const hook = getMoveSnapHook();
+        const extra = hook && !e.altKey ? hook.snap({ origin: g.origin, dx, dy, page: g.page, scale: e.scale }) : null;
+        if (hook && !extra) hook.end();
+        if (extra) {
+          dx = extra.dx;
+          dy = extra.dy;
+          guides = [];
+        }
         useOverlayStore.getState().setGuides(guides.length ? { pageId: g.pageId, guides } : null);
-        replaceObjects(g.origin.map((o) => translateObject(o, dx, dy)));
+        replaceObjects(
+          g.origin.map((o) => {
+            const moved = translateObject(o, dx, dy);
+            const patch = extra?.patches?.[o.id];
+            return patch ? ({ ...moved, ...patch } as EditorObject) : moved;
+          }),
+        );
         break;
       }
       case 'resize': {
@@ -212,6 +246,11 @@ export function createSelectTool(): Tool {
         g.moved = true;
         const r = rotateFromPointer(g.startBox, g.startPt, e.point, e.shiftKey ? 15 : null);
         replaceObjects([{ ...g.origin, rotation: r } as EditorObject]);
+        break;
+      }
+      case 'custom': {
+        g.moved = true;
+        replaceObjects([g.drag.update(e.point, { shift: e.shiftKey, alt: e.altKey })]);
         break;
       }
       case 'marquee': {
@@ -234,10 +273,16 @@ export function createSelectTool(): Tool {
     if (!g) return;
     const was = g;
     reset();
-    if (was.kind === 'move' || was.kind === 'resize' || was.kind === 'rotate') {
+    if (was.kind === 'move' || was.kind === 'resize' || was.kind === 'rotate' || was.kind === 'custom') {
       if (was.moved) {
         store().commit(
-          was.kind === 'move' ? 'Move' : was.kind === 'resize' ? 'Resize' : 'Rotate',
+          was.kind === 'move'
+            ? 'Move'
+            : was.kind === 'resize'
+              ? 'Resize'
+              : was.kind === 'rotate'
+                ? 'Rotate'
+                : (was.drag.label ?? 'Edit object'),
           (doc) => doc,
         );
       } else store().cancelPreview();
