@@ -516,6 +516,96 @@ describe('redactRegions', () => {
     expect(allStreamText(doc2)).not.toContain('TOPSECRET');
     expect(texts(doc2)).toContain('visible');
   });
+
+  it('removes any glyph the region touches by default (coverage > 0)', async () => {
+    const { pdf, helvRef } = await newDoc();
+    addPage(pdf, 'BT /F1 12 Tf 50 700 Td (ABCD) Tj ET', helvRef);
+    const doc = await reload(pdf);
+    const g = analyzePage(doc, 0).runs[0]!.glyphs;
+    // a sliver covering only the left ~10% of 'B'
+    const b = g[1]!.bbox;
+    const res = await redactRegions(doc, 0, [{ x: b.x, y: b.y - 1, w: b.w * 0.1, h: b.h + 2 }]);
+    expect(res.glyphsRemoved).toBe(1);
+    expect(analyzePage(await reload(doc), 0).runs[0]!.text).toBe('ACD');
+  });
+
+  it('keeps the coverage threshold available as an option', async () => {
+    const { pdf, helvRef } = await newDoc();
+    addPage(pdf, 'BT /F1 12 Tf 50 700 Td (ABCD) Tj ET', helvRef);
+    const doc = await reload(pdf);
+    const b = analyzePage(doc, 0).runs[0]!.glyphs[1]!.bbox;
+    const res = await redactRegions(
+      doc,
+      0,
+      [{ x: b.x, y: b.y - 1, w: b.w * 0.1, h: b.h + 2 }],
+      { minGlyphCoverage: 0.25 },
+    );
+    expect(res.glyphsRemoved).toBe(0);
+  });
+
+  it('clears a field value stored on the /Parent of the removed widget, even when kids remain', async () => {
+    const { pdf, helvRef } = await newDoc();
+    const ctx = pdf.context;
+    const page = addPage(pdf, '', helvRef);
+    const parentRef = ctx.nextRef();
+    const mkKid = (rect: number[]) =>
+      ctx.register(
+        ctx.obj({ Type: 'Annot', Subtype: 'Widget', Rect: rect, Parent: parentRef, AP: { N: ctx.register(ctx.stream(enc('secret'))) } }),
+      );
+    const k1 = mkKid([20, 20, 80, 40]);
+    const k2 = mkKid([300, 300, 360, 320]);
+    ctx.assign(
+      parentRef,
+      ctx.obj({ FT: 'Tx', T: enc('f') as never, V: ctx.obj('s3cret') as never, DV: ctx.obj('s3cret') as never, Kids: [k1, k2] }),
+    );
+    page.node.set(PDFName.of('Annots'), ctx.obj([k1, k2]));
+    pdf.catalog.set(PDFName.of('AcroForm'), ctx.obj({ Fields: [parentRef] }));
+    const doc = await reload(pdf);
+    await redactRegions(doc, 0, [{ x: 0, y: 0, w: 100, h: 60 }]);
+    const doc2 = await reload(doc);
+    const fields = (doc2.catalog.lookup(PDFName.of('AcroForm')) as unknown as { lookup(n: PDFName): PDFArray }).lookup(
+      PDFName.of('Fields'),
+    );
+    // parent survives (one kid left) but holds no value any more
+    expect(fields.size()).toBe(1);
+    const parent = fields.lookup(0) as unknown as { get(n: PDFName): unknown; lookup(n: PDFName): PDFArray };
+    expect(parent.get(PDFName.of('V'))).toBeUndefined();
+    expect(parent.get(PDFName.of('DV'))).toBeUndefined();
+    expect(parent.lookup(PDFName.of('Kids')).size()).toBe(1);
+    expect(allStreamText(doc2)).not.toContain('s3cret');
+  });
+
+  it('removes an emptied parent (and nested parents) from /Fields', async () => {
+    const { pdf, helvRef } = await newDoc();
+    const ctx = pdf.context;
+    const page = addPage(pdf, '', helvRef);
+    const top = ctx.nextRef();
+    const mid = ctx.nextRef();
+    const kid = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Widget', Rect: [20, 20, 80, 40], Parent: mid }));
+    ctx.assign(mid, ctx.obj({ Parent: top, Kids: [kid], V: ctx.obj('hidden') as never }));
+    ctx.assign(top, ctx.obj({ T: enc('t') as never, Kids: [mid] }));
+    page.node.set(PDFName.of('Annots'), ctx.obj([kid]));
+    pdf.catalog.set(PDFName.of('AcroForm'), ctx.obj({ Fields: [top] }));
+    const doc = await reload(pdf);
+    await redactRegions(doc, 0, [{ x: 0, y: 0, w: 100, h: 60 }]);
+    const form = doc.catalog.lookup(PDFName.of('AcroForm')) as unknown as { lookup(n: PDFName): PDFArray };
+    expect(form.lookup(PDFName.of('Fields')).size()).toBe(0);
+  });
+
+  it('drops the /Popup of a removed annotation', async () => {
+    const { pdf, helvRef } = await newDoc();
+    const ctx = pdf.context;
+    const page = addPage(pdf, '', helvRef);
+    const popup = ctx.nextRef();
+    const note = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Text', Rect: [20, 20, 30, 30], Popup: popup }));
+    ctx.assign(popup, ctx.obj({ Type: 'Annot', Subtype: 'Popup', Rect: [400, 400, 500, 500], Parent: note, Contents: 'pop secret' as never }));
+    const other = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Text', Rect: [500, 500, 510, 510] }));
+    page.node.set(PDFName.of('Annots'), ctx.obj([note, popup, other]));
+    const doc = await reload(pdf);
+    await redactRegions(doc, 0, [{ x: 0, y: 0, w: 100, h: 60 }]);
+    const annots = (await reload(doc)).getPage(0).node.lookup(PDFName.of('Annots'), PDFArray);
+    expect(annots.size()).toBe(1);
+  });
 });
 
 describe('uses standard fonts', () => {

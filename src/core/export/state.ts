@@ -1,5 +1,6 @@
 import { PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef, decodePDFRawStream } from '@cantoo/pdf-lib';
 import type { EditorObject, FormValue } from '../../model/types';
+import { sanitizeEditorObject, sanitizeFormValues, sanitizeObjects } from '../../model/sanitize';
 import { FPE_KEY } from './annots';
 
 export const STATE_FILENAME = 'free-pdf-editor-state.json';
@@ -18,7 +19,15 @@ export async function readEmbeddedState(bytes: Uint8Array, password?: string): P
     if (!att) return null;
     const parsed = JSON.parse(new TextDecoder().decode(att.data)) as Partial<EmbeddedState>;
     if (parsed.version !== 1 || !Array.isArray(parsed.pages)) return null;
-    return { version: 1, pages: parsed.pages, formValues: parsed.formValues ?? {} };
+    // The attachment is untrusted input: validate everything before it reaches the editor.
+    const used = new Set<string>();
+    const pages = (parsed.pages as unknown[]).flatMap((p) => {
+      if (typeof p !== 'object' || p === null) return [];
+      const pg = p as { index?: unknown; objects?: unknown };
+      if (typeof pg.index !== 'number' || !Number.isInteger(pg.index) || pg.index < 0) return [];
+      return [{ index: pg.index, objects: sanitizeObjects(pg.objects, used) }];
+    });
+    return { version: 1, pages, formValues: sanitizeFormValues(parsed.formValues) };
   } catch {
     return null;
   }
@@ -38,6 +47,7 @@ export interface ExtractedObject {
  */
 export function extractEditorAnnotations(pdfDoc: PDFDocument): ExtractedObject[] {
   const found: ExtractedObject[] = [];
+  const used = new Set<string>();
   const ctx = pdfDoc.context;
   pdfDoc.getPages().forEach((page, pageIndex) => {
     const annots = page.node.Annots();
@@ -51,7 +61,9 @@ export function extractEditorAnnotations(pdfDoc: PDFDocument): ExtractedObject[]
       if (!(stream instanceof PDFRawStream)) continue;
       try {
         const json = new TextDecoder().decode(decodePDFRawStream(stream).decode());
-        found.push({ pageIndex, object: JSON.parse(json) as EditorObject });
+        const object = sanitizeEditorObject(JSON.parse(json) as unknown, used);
+        if (!object) continue;
+        found.push({ pageIndex, object });
       } catch {
         continue;
       }

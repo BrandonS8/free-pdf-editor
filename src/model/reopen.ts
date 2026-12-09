@@ -1,3 +1,4 @@
+import { sanitizeEditorObject, sanitizeFormValues } from './sanitize';
 import type { EditorObject, FormValue } from './types';
 
 export interface RecoveredState {
@@ -24,11 +25,15 @@ export async function recoverEditorState(
     ]);
     const pdf = await PDFDocument.load(bytes, { password, ignoreEncryption: false, updateMetadata: false });
     if (!pdf.getAttachments().some((a) => a.name === exp.STATE_FILENAME)) return null;
-    const objects = exp.extractEditorAnnotations(pdf);
+    const used = new Set<string>();
+    const objects = exp.extractEditorAnnotations(pdf).flatMap(({ pageIndex, object }) => {
+      const clean = sanitizeEditorObject(object, used);
+      return clean ? [{ pageIndex, object: clean }] : [];
+    });
     pdf.detach(exp.STATE_FILENAME);
     const cleaned = await pdf.save();
     const state = await exp.readEmbeddedState(bytes, password);
-    return { bytes: cleaned, objects, formValues: state?.formValues ?? {} };
+    return { bytes: cleaned, objects, formValues: sanitizeFormValues(state?.formValues) };
   } catch {
     return null;
   }

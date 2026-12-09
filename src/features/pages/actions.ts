@@ -1,6 +1,4 @@
 /** Store-bound page actions. Every action is exactly one undo step. */
-import { createCanvasImageProcessor } from '../../core/content';
-import { exportPdf } from '../../core/export';
 import { fontResolver } from '../../core/fonts/service';
 import { PasswordRequiredError, WrongPasswordError, releasePdf } from '../../core/pdfjs';
 import { buildSource, hasPdfHeader } from '../../model/openDocument';
@@ -8,6 +6,7 @@ import { useEditorStore } from '../../model/store';
 import type { DocState, EditorObject, PageRef, SourceDoc } from '../../model/types';
 import { markClean } from '../../storage/dirty';
 import { downloadBlob } from '../save/deliver';
+import { exportGuarded } from '../save/guardedExport';
 import { baseName } from '../save/filename';
 import { isImageFile, readImageFile } from './images';
 import {
@@ -145,13 +144,7 @@ export function loadChunksAsDocument(chunks: Chunk[]): void {
 
 /** Export `doc` as a plain PDF (no embedded editor state) for extract/split outputs. */
 export async function exportPart(doc: DocState, fileName?: string): Promise<Uint8Array> {
-  const res = await exportPdf(doc, {
-    flatten: false,
-    embedState: false,
-    fontResolver,
-    imageProcessor: Object.values(doc.objects).some((o) => o.type === 'redact') ? createCanvasImageProcessor() : undefined,
-    fileName,
-  });
+  const res = await exportGuarded(doc, { flatten: false, embedState: false, fontResolver, fileName });
   return res.bytes;
 }
 

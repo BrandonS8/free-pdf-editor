@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { PasswordRequiredError, WrongPasswordError, loadPdf, releasePdf } from '../core/pdfjs';
 import { requestRestorePassword } from '../model/openDocument';
 import { useEditorStore } from '../model/store';
+import { sanitizeFormValues, sanitizeObjectMap } from '../model/sanitize';
 import { emptyDoc } from '../model/types';
 import type { DocMetadata, DocState, EditorObject, FormValue, PageRef, SourceDoc } from '../model/types';
 import { debounce } from './debounce';
@@ -83,8 +84,9 @@ export function snapshotToDoc(s: SessionSnapshot): DocState {
     ...emptyDoc(),
     sources: s.sources,
     pages: s.pages,
-    objects: s.objects,
-    formValues: s.formValues,
+    // IndexedDB content is not trusted either (another script, an old build, a damaged store).
+    objects: sanitizeObjectMap(s.objects),
+    formValues: sanitizeFormValues(s.formValues),
     metadata: s.metadata,
   };
 }

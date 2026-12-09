@@ -23,6 +23,9 @@ export const saveStrings = {
   shareAgain: 'Your file is ready. Tap Share again to send it.',
   failed: (msg: string) => `Could not save: ${msg}`,
   warningsTitle: 'Notes about this file',
+  infosTitle: 'Removed because of redactions',
+  redactionFailedConfirm: (pages: number[]) =>
+    `Redaction could not remove the underlying content on page${pages.length === 1 ? '' : 's'} ${pages.join(', ')}. The black box hides it visually but text may still be extractable. Save anyway?`,
   imageFormat: 'Image format',
   dpi: 'Resolution (DPI)',
   pagesLabel: 'Pages',

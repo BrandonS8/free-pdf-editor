@@ -26,8 +26,8 @@
  * objects rotate about their box centre; /Rotate is applied by viewers so drawing happens
  * in unrotated space. See `Frame`.
  */
-import { EncryptedPDFError, PDFDict, PDFDocument, PDFName, degrees, drawObject, popGraphicsState, pushGraphicsState } from '@cantoo/pdf-lib';
-import type { PDFImage, PDFPage, PDFRef } from '@cantoo/pdf-lib';
+import { EncryptedPDFError, PDFDict, PDFDocument, PDFName, PDFRef, degrees, drawObject, popGraphicsState, pushGraphicsState } from '@cantoo/pdf-lib';
+import type { PDFImage, PDFPage } from '@cantoo/pdf-lib';
 import { toPdfColor } from '../color';
 import { applyTextEdits } from '../content';
 import type { FallbackDraw, ImageProcessor } from '../content';
@@ -59,7 +59,7 @@ import { applyFormValues, rebuildAcroForm, stripWidgetPageRefs } from './forms';
 import { applyOcrLayers } from '../../features/ocr/exportOcr';
 import { applyPageBoxes } from './pageBoxes';
 import { applyPageStamps, docBaseName } from './pageStamps';
-import { applyRedactions } from './redact';
+import { applyRedactions, removeRedactionResidue } from './redact';
 import type { RedactionRegion } from './redact';
 import { STATE_FILENAME } from './state';
 import type { EmbeddedState } from './state';
@@ -67,7 +67,7 @@ import type { EmbeddedState } from './state';
 export type { FontResolver } from '../fonts';
 export { extractEditorAnnotations, readEmbeddedState, stripEditorAnnotations, STATE_FILENAME } from './state';
 export type { EmbeddedState, ExtractedObject } from './state';
-export { applyRedactions } from './redact';
+export { applyRedactions, removeRedactionResidue } from './redact';
 export type { RedactionRegion } from './redact';
 
 export interface ExportOptions {
@@ -108,6 +108,13 @@ export interface ExportResult {
   bytes: Uint8Array;
   /** Non-fatal problems (unsupported characters, missing fields, skipped items). */
   warnings: string[];
+  /** Neutral notes about things done on purpose (for example data removed because of redactions). */
+  infos: string[];
+  /**
+   * 1-based numbers of pages where redaction threw: the black box hides the content visually but
+   * the underlying text/images may still be in the file. Callers must confirm before saving.
+   */
+  redactionFailedPages: number[];
 }
 
 function stripDocumentMetadata(pdf: PDFDocument): void {
@@ -119,8 +126,25 @@ function stripDocumentMetadata(pdf: PDFDocument): void {
       if (key.decodeText() !== 'Producer') info.delete(key);
     }
   }
+  const meta = pdf.catalog.get(PDFName.of('Metadata'));
+  if (meta instanceof PDFRef) ctx.delete(meta);
   pdf.catalog.delete(PDFName.of('Metadata'));
 }
+
+/** Axis-aligned bounds of an object's box after rotation about its centre (model coordinates). */
+function objectBounds(o: EditorObject): { x: number; y: number; w: number; h: number } {
+  const a = ((o.rotation || 0) * Math.PI) / 180;
+  const c = Math.abs(Math.cos(a));
+  const s = Math.abs(Math.sin(a));
+  const w = o.w * c + o.h * s;
+  const h = o.w * s + o.h * c;
+  return { x: o.x + o.w / 2 - w / 2, y: o.y + o.h / 2 - h / 2, w, h };
+}
+
+const overlaps = (
+  a: { x: number; y: number; w: number; h: number },
+  b: { x: number; y: number; w: number; h: number },
+): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 function decodeDataUrl(url: string): { bytes: Uint8Array; kind: 'png' | 'jpg' | null } | null {
   const m = /^data:([^;,]*)(;base64)?,(.*)$/s.exec(url);
@@ -348,6 +372,16 @@ function drawReplacementText(
 
 export async function exportPdf(doc: DocState, opts: ExportOptions): Promise<ExportResult> {
   const warnings: string[] = [];
+  const infos: string[] = [];
+  const hasRedact = Object.values(doc.objects).some((o) => o.type === 'redact');
+  // Redaction: the editable state JSON and /FPE_Obj copies would contain the redacted data.
+  const embedState = opts.embedState && !hasRedact;
+  if (opts.embedState && hasRedact) {
+    infos.push(
+      'Editable state was not embedded because this document contains redactions (it would still contain the redacted content). Re-opening this file will not restore your editable annotations.',
+    );
+  }
+  const stripMetadata = !!opts.stripMetadata || hasRedact;
   const loaded = await loadSources(doc, warnings);
   const { out, pages: outPages } = await assemblePages(doc, loaded);
 
@@ -372,7 +406,14 @@ export async function exportPdf(doc: DocState, opts: ExportOptions): Promise<Exp
       if (o.type === 'redact') regions.push({ pageIndex, x: cb.x + o.x, y: cb.y + cb.height - o.y - o.h, width: o.w, height: o.h });
     }
   });
-  for (const w of await applyRedactions(out, regions, { imageProcessor: opts.imageProcessor })) warnings.push(w);
+  const redactionFailedPages: number[] = [];
+  for (const w of await applyRedactions(out, regions, { imageProcessor: opts.imageProcessor, failedPages: redactionFailedPages })) {
+    warnings.push(w);
+  }
+  if (hasRedact) {
+    removeRedactionResidue(out);
+    infos.push('Because of the redactions, bookmarks, document metadata and tags (accessibility structure) were removed from this file.');
+  }
 
   // Pre-embed fonts and images (async work) so drawing is synchronous.
   const fonts = new FontManager(out, opts.fontResolver, warnings);
@@ -404,7 +445,21 @@ export async function exportPdf(doc: DocState, opts: ExportOptions): Promise<Exp
   doc.pages.forEach((pageRef: PageRef, pageIndex) => {
     const page = outPages[pageIndex]!;
     page.setRotation(degrees(pageRef.rotation));
-    const objs = (objectsByPage.get(pageRef.id) ?? []).slice().sort(compareZ);
+    const all = (objectsByPage.get(pageRef.id) ?? []).slice().sort(compareZ);
+    // Anything overlapping a redaction is dropped (clipping would still leave extractable text),
+    // and the redaction boxes are painted last so they end up on top.
+    const redactBoxes = all.filter((o) => o.type === 'redact');
+    const objs: EditorObject[] = [];
+    for (const o of all) {
+      if (o.type !== 'redact' && redactBoxes.some((r) => overlaps(objectBounds(o), objectBounds(r)))) {
+        warnings.push(
+          `Page ${pageIndex + 1}: a ${o.type} object overlaps a redaction and was not exported, so nothing can be read from beneath the redaction box.`,
+        );
+        continue;
+      }
+      if (o.type !== 'redact') objs.push(o);
+    }
+    objs.push(...redactBoxes);
     if (objs.length === 0) return;
     const cb = page.getCropBox();
     const originX = cb.x;
@@ -416,7 +471,7 @@ export async function exportPdf(doc: DocState, opts: ExportOptions): Promise<Exp
         isolated = true;
       }
     };
-    const actx: AnnotCtx = { pdfDoc: out, frame: undefined as never, embedState: opts.embedState };
+    const actx: AnnotCtx = { pdfDoc: out, frame: undefined as never, embedState };
 
     for (const o of objs) {
       if (o.type === 'textEdit') {
@@ -507,13 +562,13 @@ export async function exportPdf(doc: DocState, opts: ExportOptions): Promise<Exp
   // Page-level geometry (crop / resize) and stamps (headers, footers, Bates, watermarks).
   await applyPageBoxes(out, doc.pages, outPages, warnings, {
     cropMediaBox: opts.cropMediaBox,
-    embedState: opts.embedState,
+    embedState,
     pageHasObjects: (id) => (objectsByPage.get(id)?.length ?? 0) > 0,
   });
   await applyPageStamps(out, doc, outPages, { fileName: opts.fileName ?? docBaseName(doc) }, warnings);
 
   // Metadata. Strip first so fields the user typed (doc.metadata) survive the strip.
-  if (opts.stripMetadata) stripDocumentMetadata(out);
+  if (stripMetadata) stripDocumentMetadata(out);
   const md = doc.metadata;
   if (md.title !== undefined) out.setTitle(md.title);
   if (md.author !== undefined) out.setAuthor(md.author);
@@ -527,10 +582,10 @@ export async function exportPdf(doc: DocState, opts: ExportOptions): Promise<Exp
     );
   }
   out.setProducer('Free PDF Editor');
-  if (!opts.stripMetadata) out.setModificationDate(new Date());
+  if (!stripMetadata) out.setModificationDate(new Date());
 
   if (out.getAttachments().some((a) => a.name === STATE_FILENAME)) out.detach(STATE_FILENAME);
-  if (opts.embedState) {
+  if (embedState) {
     const state: EmbeddedState = {
       version: 1,
       pages: doc.pages.map((p, index) => ({ index, objects: objectsByPage.get(p.id) ?? [] })),
@@ -564,5 +619,5 @@ export async function exportPdf(doc: DocState, opts: ExportOptions): Promise<Exp
   }
 
   const bytes = await out.save();
-  return { bytes, warnings };
+  return { bytes, warnings, infos, redactionFailedPages };
 }

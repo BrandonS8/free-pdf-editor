@@ -1,6 +1,7 @@
 import { memo, useMemo } from 'react';
 import { rotatedSize, screenToPdf } from '../../core/geometry';
 import { docBaseName, expandTokens, stampAnchor, stampPageIndexes, todayIso, tokenCtx } from '../../core/export/pageStamps';
+import { isSafeImageSrc } from '../../model/sanitize';
 import { useEditorStore } from '../../model/store';
 import type { PageStamp } from '../../model/types';
 import { visibleRect } from './crop';
@@ -42,7 +43,7 @@ export const PageStampsView = memo(function PageStampsView({ pageId }: { pageId:
         if (k < 0) return null;
         const opacity = Math.min(1, Math.max(0, st.opacity));
         if (st.kind === 'watermark-image') {
-          if (!st.dataUrl) return null;
+          if (!isSafeImageSrc(st.dataUrl)) return null;
           const w = disp.width * (st.imageScale ?? 0.5);
           const c = toModel(disp.width / 2, disp.height / 2);
           // The image's aspect ratio is kept by the SVG viewport (xMidYMid meet inside a square-ish box).

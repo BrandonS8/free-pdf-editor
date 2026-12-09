@@ -26,6 +26,7 @@ import type {
   TextEditObject,
   WhiteoutObject,
 } from '../../../model/types';
+import { isSafeImageSrc } from '../../../model/sanitize';
 import { clamp01, measureHelvetica, paintOf } from './paint';
 
 /** SVG renderers, one per object type. Drawn in model coordinates inside the page overlay. */
@@ -151,6 +152,8 @@ export const ShapeView = memo(function ShapeView({ o, interactive }: ViewProps<S
 // ---- image / signature / stamp ----------------------------------------------------------
 
 function Img({ o, url }: { o: EditorObject; url: string }) {
+  // Defense in depth: only raster data URLs and blob URLs ever reach `href`.
+  if (!isSafeImageSrc(url)) return null;
   return (
     <image
       href={url}

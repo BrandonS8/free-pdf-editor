@@ -64,7 +64,10 @@ export type ImageProcessor = (req: ImageProcessRequest) => Promise<ImageProcessR
 
 export interface RedactEngineOptions {
   imageProcessor?: ImageProcessor;
-  /** Minimum fraction of a glyph box that must lie inside a region to remove the glyph (default 0.25). */
+  /**
+   * Minimum fraction of a glyph box that must lie inside a region to remove the glyph. Default 0:
+   * any glyph whose box intersects a region is removed (redaction must not leave partial text).
+   */
   minGlyphCoverage?: number;
 }
 
@@ -275,7 +278,7 @@ export async function redactRegions(
   const ctx = pdfDoc.context;
   const ed = new PageEditor(pdfDoc, pageIndex);
   const an = ed.analysis;
-  const minCov = opts.minGlyphCoverage ?? 0.25;
+  const minCov = opts.minGlyphCoverage ?? 0;
   const edits = new Map<string, Edit[]>();
   const addEdit = (key: string, e: Edit): void => {
     let l = edits.get(key);
@@ -285,7 +288,7 @@ export async function redactRegions(
 
   // ---- text (a shared form executed several times yields several runs for one op: union them)
   const hit = (g: { bbox: Rect }): boolean =>
-    rects.some((r) => intersects(g.bbox, r) && overlapFraction(g.bbox, r) >= minCov);
+    rects.some((r) => intersects(g.bbox, r) && (minCov <= 0 || overlapFraction(g.bbox, r) >= minCov));
   const byTextOp = new Map<string, { run: (typeof an.runs)[number]; removed: Set<number> }>();
   for (const run of an.runs) {
     const tag = `${run.streamKey}:${run.opIndex}`;
@@ -474,6 +477,64 @@ function collectRefs(
   }
 }
 
+const VALUE_KEYS = ['V', 'DV', 'AP'];
+
+function clearValue(d: PDFDict): void {
+  for (const k of VALUE_KEYS) d.delete(N(k));
+}
+
+/** Clear the value (and appearance) of sibling widgets that share the field of the removed one. */
+function clearSharedKids(ctx: PDFDocument['context'], kids: PDFArray, depth = 0): void {
+  if (depth > 8) return;
+  for (let i = 0; i < kids.size(); i++) {
+    const kd = asDict(lookup(ctx, kids.get(i)));
+    // A kid with its own /T is a different field (partial name), not another view of this value.
+    if (!kd || kd.has(N('T'))) continue;
+    clearValue(kd);
+    const sub = lookup(ctx, kd.get(N('Kids')));
+    if (sub instanceof PDFArray) clearSharedKids(ctx, sub, depth + 1);
+  }
+}
+
+/**
+ * Detach a removed widget from the AcroForm tree. The field value lives on the /Parent chain, so
+ * /V, /DV and /AP are deleted from every ancestor (even when other kids remain: the value is
+ * shared), dead /Kids refs are pruned and emptied fields leave /Fields.
+ */
+function detachWidget(ctx: PDFDocument['context'], g: PDFRef, fields: PDFArray | undefined): void {
+  let child: PDFRef = g;
+  let childEmpty = true;
+  let d = asDict(ctx.lookup(g));
+  const visited = new Set<string>([g.tag]);
+  for (;;) {
+    const pRef = d?.get(N('Parent'));
+    if (!(pRef instanceof PDFRef) || visited.has(pRef.tag)) break;
+    visited.add(pRef.tag);
+    const parent = asDict(ctx.lookup(pRef));
+    if (!parent) break;
+    clearValue(parent);
+    const kids = lookup(ctx, parent.get(N('Kids')));
+    if (kids instanceof PDFArray) {
+      if (childEmpty) {
+        for (let i = kids.size() - 1; i >= 0; i--) {
+          const k = kids.get(i);
+          if (k instanceof PDFRef && k.tag === child.tag) kids.remove(i);
+        }
+      }
+      clearSharedKids(ctx, kids);
+      childEmpty = kids.size() === 0;
+    } else childEmpty = true;
+    child = pRef;
+    d = parent;
+  }
+  if (childEmpty && fields) {
+    for (let i = fields.size() - 1; i >= 0; i--) {
+      const f = fields.get(i);
+      if (f instanceof PDFRef && f.tag === child.tag) fields.remove(i);
+    }
+  }
+}
+
 function removeAnnotations(pdfDoc: PDFDocument, pageIndex: number, rects: Rect[]): number {
   const ctx = pdfDoc.context;
   const node = pdfDoc.getPage(pageIndex).node;
@@ -481,6 +542,7 @@ function removeAnnotations(pdfDoc: PDFDocument, pageIndex: number, rects: Rect[]
   if (!(annots instanceof PDFArray)) return 0;
   const keep: PDFObject[] = [];
   const gone: PDFRef[] = [];
+  const popups = new Set<string>();
   for (let i = 0; i < annots.size(); i++) {
     const raw = annots.get(i);
     const d = asDict(lookup(ctx, raw));
@@ -497,10 +559,26 @@ function removeAnnotations(pdfDoc: PDFDocument, pageIndex: number, rects: Rect[]
         else {
           // direct dict: nothing to delete besides dropping it
         }
+        const pop = d.get(N('Popup'));
+        if (pop instanceof PDFRef) popups.add(pop.tag);
         continue;
       }
     }
     keep.push(raw);
+  }
+  // Popups of removed annotations (and replies to them) carry the same comment text: drop them too.
+  if (popups.size > 0 || gone.length > 0) {
+    const goneNow = new Set(gone.map((g) => g.tag));
+    for (let i = keep.length - 1; i >= 0; i--) {
+      const raw = keep[i]!;
+      if (!(raw instanceof PDFRef)) continue;
+      const kd = asDict(ctx.lookup(raw));
+      const irt = kd?.get(N('IRT'));
+      if (popups.has(raw.tag) || (irt instanceof PDFRef && goneNow.has(irt.tag))) {
+        keep.splice(i, 1);
+        gone.push(raw);
+      }
+    }
   }
   const removed = annots.size() - keep.length;
   if (removed === 0) return 0;
@@ -508,27 +586,20 @@ function removeAnnotations(pdfDoc: PDFDocument, pageIndex: number, rects: Rect[]
   const arr = PDFArray.withContext(ctx);
   for (const k of keep) arr.push(k);
   node.set(N('Annots'), arr);
-  // Remove widgets from the AcroForm field list and delete data we own.
+  // Remove widgets from the AcroForm field tree and delete data we own.
   const form = asDict(dictGet(ctx, asDict(lookup(ctx, ctx.trailerInfo.Root)), 'AcroForm'));
   const fields = form ? dictGet(ctx, form, 'Fields') : undefined;
-  const goneTags = new Set(gone.map((g) => g.tag));
-  if (fields instanceof PDFArray) {
-    for (let i = fields.size() - 1; i >= 0; i--) {
-      const f = fields.get(i);
-      if (f instanceof PDFRef && goneTags.has(f.tag)) fields.remove(i);
-    }
-  }
+  for (const g of gone) detachWidget(ctx, g, fields instanceof PDFArray ? fields : undefined);
   for (const g of gone) {
     const d = asDict(ctx.lookup(g));
     if (d) {
-      d.delete(N('V'));
-      d.delete(N('DV'));
+      for (const k of ['V', 'DV', 'Contents', 'RC']) d.delete(N(k));
     }
     const refs: PDFRef[] = [];
     const seen = new Set<string>([g.tag]);
     collectRefs(ctx, d?.get(N('AP')), seen, refs);
     for (const r of refs) if ((counts.get(r.tag) ?? 0) <= 1) ctx.delete(r);
-    if ((counts.get(g.tag) ?? 0) <= 1 || goneTags.has(g.tag)) ctx.delete(g);
+    ctx.delete(g);
   }
   return removed;
 }

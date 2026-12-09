@@ -308,7 +308,8 @@ describe('exportPdf', () => {
     doc.objects['i'] = { ...base('i'), type: 'image', dataUrl: PNG, mime: 'image/png', naturalW: 1, naturalH: 1 };
     doc.objects['sg'] = { ...base('sg'), type: 'signature', kind: 'signature', color: '#000066', dataUrl: PNG };
     doc.objects['w'] = { ...base('w'), type: 'whiteout', color: '#ffffff' };
-    doc.objects['rd'] = { ...base('rd'), type: 'redact', fill: '#000000', overlayText: 'SECRET' };
+    // Away from the other objects: anything overlapping a redaction is intentionally not exported.
+    doc.objects['rd'] = { ...base('rd'), x: 150, y: 250, w: 30, h: 30, type: 'redact', fill: '#000000', overlayText: 'SECRET' };
     doc.objects['n'] = { ...base('n'), type: 'note', text: 'x', color: '#ffcc00', author: 'A', replies: [] };
     doc.objects['lk'] = { ...base('lk'), type: 'link', url: 'https://example.com' };
     const { bytes, warnings } = await exportPdf(doc, { flatten: true, embedState: false });

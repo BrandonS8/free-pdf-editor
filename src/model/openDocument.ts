@@ -10,6 +10,7 @@ import {
 import { normalizeRotation } from '../core/geometry';
 import { markClean } from '../storage/dirty';
 import { recoverEditorState } from './reopen';
+import { sanitizeEditorObject, sanitizeFormValues } from './sanitize';
 import { useEditorStore } from './store';
 import type { DocState, EditorObject, FormValue, PageRef, SourceDoc } from './types';
 
@@ -171,11 +172,14 @@ async function openBytes(
       ? await buildSource(recovered.bytes, name, undefined, (f) => setStatus({ progress: f }))
       : await buildSource(bytes, name, password, (f) => setStatus({ progress: f }));
     if (recovered) {
+      // Re-validate (the state came from the file) and avoid id clashes with objects already open.
+      const used = new Set(append ? Object.keys(useEditorStore.getState().doc.objects) : []);
       built.objects = recovered.objects.flatMap(({ pageIndex, object }) => {
         const page = built.pages[pageIndex];
-        return page ? [{ ...object, pageId: page.id }] : [];
+        const clean = page ? sanitizeEditorObject(object, used) : null;
+        return page && clean ? [{ ...clean, pageId: page.id }] : [];
       });
-      built.formValues = recovered.formValues;
+      built.formValues = sanitizeFormValues(recovered.formValues);
     }
     installSource(built, append);
     setStatus({ busy: false, name: null, progress: null, passwordRequest: null });

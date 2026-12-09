@@ -28,6 +28,12 @@ type PagesChoice = 'all' | 'current' | 'range';
 const imageProcessorFor = (doc: DocState) =>
   Object.values(doc.objects).some((o) => o.type === 'redact') ? createCanvasImageProcessor() : undefined;
 
+const hasRedactions = (doc: DocState): boolean => Object.values(doc.objects).some((o) => o.type === 'redact');
+
+/** Blocking confirmation when redaction failed on some page: the file may still contain the text. */
+const confirmRedactionFailure = (b: { redactionFailedPages: number[] }): boolean =>
+  b.redactionFailedPages.length === 0 || window.confirm(t.redactionFailedConfirm(b.redactionFailedPages));
+
 const docKeyOf = (doc: DocState): string => doc.pages[0]?.source ?? 'blank';
 const originalName = (doc: DocState): string => {
   const p = doc.pages.find((x) => x.source && doc.sources[x.source]);
@@ -41,6 +47,8 @@ interface Built {
   secKey: string;
   bytes: Uint8Array;
   warnings: string[];
+  infos: string[];
+  redactionFailedPages: number[];
 }
 
 const field =
@@ -64,6 +72,7 @@ export function SaveDialog() {
   const [progress, setProgress] = useState<number | null>(null);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
+  const [infos, setInfos] = useState<string[]>([]);
   const built = useRef<Built | null>(null);
   const willEncrypt = useSecurityStore((s) => s.protect);
 
@@ -89,12 +98,20 @@ export function SaveDialog() {
     const flatten = mode === 'flatten';
     const res = await exportPdf(doc, {
       flatten,
-      embedState: !flatten,
+      embedState: !flatten && !hasRedactions(doc),
       fontResolver,
       imageProcessor: imageProcessorFor(doc),
       ...sec,
     });
-    const next = { doc, mode, secKey, bytes: res.bytes, warnings: res.warnings };
+    const next = {
+      doc,
+      mode,
+      secKey,
+      bytes: res.bytes,
+      warnings: res.warnings,
+      infos: res.infos,
+      redactionFailedPages: res.redactionFailedPages,
+    };
     built.current = next;
     return next;
   };
@@ -119,6 +136,8 @@ export function SaveDialog() {
     run(async () => {
       const b = await build();
       setWarnings(b.warnings);
+      setInfos(b.infos);
+      if (!confirmRedactionFailure(b)) return;
       const result = await deliverFile(b.bytes, fileName, { docKey, saveAs: forceAs });
       if (result === 'cancelled') return;
       markClean(b.doc);
@@ -136,6 +155,8 @@ export function SaveDialog() {
         cached.secKey === JSON.stringify([sc.protect, sc.userPassword, sc.ownerPassword, sc.permissions, sc.stripMetadata]);
       const b = await build();
       setWarnings(b.warnings);
+      setInfos(b.infos);
+      if (!confirmRedactionFailure(b)) return;
       if (!fresh) {
         // Safari drops the user gesture during a long export; the next tap uses the cached bytes.
         try {
@@ -161,6 +182,8 @@ export function SaveDialog() {
       const doc = useEditorStore.getState().doc;
       const res = await exportPdf(doc, { flatten: true, embedState: false, fontResolver, imageProcessor: imageProcessorFor(doc) });
       setWarnings(res.warnings);
+      setInfos(res.infos);
+      if (!confirmRedactionFailure(res)) return;
       printPdf(res.bytes);
     });
 
@@ -390,6 +413,19 @@ export function SaveDialog() {
           >
             {message.text}
           </p>
+        )}
+        {infos.length > 0 && (
+          <div
+            className="rounded-md bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-950 dark:text-blue-100"
+            data-testid="save-infos"
+          >
+            <p className="font-medium">{t.infosTitle}</p>
+            <ul className="list-disc pl-5">
+              {infos.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+            </ul>
+          </div>
         )}
         {warnings.length > 0 && (
           <div className="rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
