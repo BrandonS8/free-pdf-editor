@@ -50,7 +50,7 @@ export const PageFormsLayer = memo(function PageFormsLayer({ page, pdf, active, 
   const showTargets = tool === 'text' || (hover?.pageId === page.id);
   if (fields.length === 0 && !showTargets && !draft) return null;
 
-  const clip: CSSProperties = { position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none' };
+  const clip: CSSProperties = { position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 'var(--z-page-forms)', colorScheme: 'light' };
   const inner: CSSProperties = {
     position: 'absolute',
     left: 0,

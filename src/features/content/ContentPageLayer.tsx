@@ -138,7 +138,7 @@ export const ContentPageLayer = memo(function ContentPageLayer({
 
   const outlineW = 1.5 / zoom;
   const lines = active && text ? editableLines(text.lines) : [];
-  const clip: CSSProperties = { position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none' };
+  const clip: CSSProperties = { position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 'var(--z-page-objects)' };
   const inner: CSSProperties = {
     position: 'absolute',
     left: 0,

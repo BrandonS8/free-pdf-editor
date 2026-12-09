@@ -27,6 +27,23 @@ body {
   padding-right: env(safe-area-inset-right);
 }
 
+/*
+ * Z-index scale. Inside a page (each page box is `relative`):
+ *   canvas 0 < text layer 1 < SVG overlay 2 < text objects / content edit 3 < links 4 < form fields 5
+ * Form inputs sit above the text layer so they are clickable; links stay below them.
+ * App chrome (Tailwind classes): dock/panels z-20, toolbar + sidebar backdrop z-30, sidebar drawer,
+ * link editor, note popup and selection menu z-40, dialogs z-50, page-manager modals z-[60],
+ * context menus z-[90], toasts z-[95].
+ */
+:root {
+  --z-page-canvas: 0;
+  --z-page-text: 1;
+  --z-page-overlay: 2;
+  --z-page-objects: 3;
+  --z-page-links: 4;
+  --z-page-forms: 5;
+}
+
 /* pdf.js text layer: transparent, selectable text positioned over the canvas. */
 .textLayer {
   position: absolute;
@@ -37,7 +54,7 @@ body {
   forced-color-adjust: none;
   transform-origin: 0 0;
   caret-color: CanvasText;
-  z-index: 1;
+  z-index: var(--z-page-text);
 }
 .textLayer :is(span, br) {
   color: transparent;
@@ -59,7 +76,7 @@ body {
   outline: 2px solid rgba(255, 130, 0, 0.9);
 }
 [data-overlay] {
-  z-index: 2;
+  z-index: var(--z-page-overlay);
 }
 
 :focus-visible {

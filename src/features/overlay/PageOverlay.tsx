@@ -51,7 +51,7 @@ export const PageTextObjects = memo(function PageTextObjects({
   const interactive = useEditorStore((s) => s.ui.tool === SELECT_TOOL_ID);
   const texts = useMemo(() => objs.filter((o): o is TextObject => o.type === 'text'), [objs]);
   if (texts.length === 0) return null;
-  const clip: CSSProperties = { position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none' };
+  const clip: CSSProperties = { position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 'var(--z-page-objects)' };
   const inner: CSSProperties = {
     position: 'absolute',
     left: 0,

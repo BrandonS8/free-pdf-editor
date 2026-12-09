@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { X } from 'lucide-react';
 import { CommentsPanel, useCommentCount } from '../features/annotations';
 import { Outline } from '../features/viewer/Outline';
@@ -23,6 +24,17 @@ export function Sidebar({ onSelectPage }: { onSelectPage: (index: number) => voi
   const setOpen = useViewerStore((s) => s.setSidebarOpen);
   const setTab = useViewerStore((s) => s.setSidebarTab);
   const commentCount = useCommentCount();
+
+  // The drawer is closed on phones and open on desktop; follow viewport changes across the breakpoint
+  // (rotation, window resize, device emulation) and apply the right default on first mount.
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 767.98px)');
+    setOpen(!mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setOpen(!e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, [setOpen]);
 
   const select = (index: number) => {
     onSelectPage(index);

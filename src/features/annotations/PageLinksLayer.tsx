@@ -116,7 +116,7 @@ export function PageLinksLayer({
   };
 
   return (
-    <div data-links-layer className="pointer-events-none absolute inset-0" style={{ zIndex: 3 }}>
+    <div data-links-layer className="pointer-events-none absolute inset-0" style={{ zIndex: 'var(--z-page-links)' }}>
       {boxes.map((box) => (
         <button
           key={box.key}

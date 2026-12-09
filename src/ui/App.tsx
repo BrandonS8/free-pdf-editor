@@ -10,6 +10,7 @@ import { RestoreBanner } from '../storage';
 import { CombineFilesButton } from '../features/pages';
 import { ImagesToPdfDialog } from '../features/convert/ImagesToPdfDialog';
 import { ScanDialog } from '../features/convert/ScanDialog';
+import { PwaPrompts } from '../pwa/PwaPrompts';
 import { strings } from './strings';
 import { useGlobalFileInput } from './useGlobalFileInput';
 
@@ -51,6 +52,7 @@ export function App() {
         <Landing onOpen={openPicker} busy={busy} dragging={dragging} />
       )}
       <PasswordDialog />
+      <PwaPrompts />
       {dragging && (
         <div
           className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-blue-600/20 text-2xl font-semibold text-blue-900 backdrop-blur-sm dark:text-blue-100"

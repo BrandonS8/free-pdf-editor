@@ -1,11 +1,13 @@
 /// <reference types="vitest/config" />
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { defineConfig } from 'vite';
+import { dirname, join, resolve } from 'node:path';
+import { build as viteBuild, defineConfig } from 'vite';
 import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { buildPrecacheManifest } from './src/pwa/precache.ts';
 
 /** pdf.js runtime data folders that must be reachable by URL (CJK CMaps, standard fonts, wasm, ICC). */
 const PDFJS_ASSET_DIRS = ['cmaps', 'standard_fonts', 'wasm', 'iccs'] as const;
@@ -57,9 +59,52 @@ function pdfjsAssets(): Plugin {
   };
 }
 
+/**
+ * Builds src/sw.ts to an unhashed `sw.js` at the site root once the main bundle is on disk, injecting
+ * the precache manifest (every emitted file, hashed into a version) as `__PRECACHE__`. No plugin
+ * dependency: a nested Vite build with a single IIFE entry.
+ */
+function serviceWorker(): Plugin {
+  let root = process.cwd();
+  let outDir = 'dist';
+  return {
+    name: 'service-worker',
+    apply: 'build',
+    configResolved(config) {
+      root = config.root;
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    async closeBundle() {
+      const files = walk(outDir).filter((f) => f !== 'sw.js');
+      const hash = createHash('sha256');
+      for (const f of [...files].sort()) hash.update(f).update(readFileSync(join(outDir, f)));
+      const manifest = buildPrecacheManifest(files, hash.digest('hex').slice(0, 12));
+      await viteBuild({
+        root,
+        configFile: false,
+        publicDir: false,
+        logLevel: 'warn',
+        define: { __PRECACHE__: JSON.stringify(manifest) },
+        build: {
+          outDir,
+          emptyOutDir: false,
+          target: 'es2020',
+          minify: true,
+          sourcemap: false,
+          modulePreload: false,
+          rollupOptions: {
+            input: resolve(root, 'src/sw.ts'),
+            output: { format: 'iife', entryFileNames: 'sw.js', inlineDynamicImports: true },
+          },
+        },
+      });
+    },
+  };
+}
+
 export default defineConfig({
   base: './',
-  plugins: [react(), tailwindcss(), pdfjsAssets()],
+  plugins: [react(), tailwindcss(), pdfjsAssets(), serviceWorker()],
   // The project lives on a network share, where native file watching misses edits.
   server: { watch: { usePolling: true, interval: 300 } },
   build: {
