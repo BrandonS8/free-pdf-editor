@@ -83,7 +83,7 @@ interface Tool {
 // ToolPointerEvent carries pageId, point in PDF coords, pressure, pointerType, shift/alt.
 ```
 
-## Export (`src/core/export.ts`)
+## Export (`src/core/export/index.ts`)
 `exportPdf(doc, { flatten, embedState }) → Promise<Uint8Array>`
 1. New pdf-lib doc; `copyPages` from each source in `pages` order; blank pages via `addPage`.
 2. Apply rotation, AcroForm values, then draw objects. `flatten: true` → drawn into page content; `false` → real PDF annotations where a type exists (Ink, Square, Circle, Line, Polygon, FreeText, Highlight, Text, Link, Stamp) with appearance streams.
