@@ -19,3 +19,6 @@ Vetted 2026-12-09 (license, maintenance, GitHub Advisory DB, install scripts).
 Planned, lazy-loaded, final phase: tesseract.js (Apache-2.0; self-host core + traineddata, no CDN), node-forge only if PKCS#7 signing needs it (BSD-3 option).
 
 Rejected: pdf-lib (unmaintained), @pdf-lib/fontkit (stale), jszip (use fflate), MuPDF.js (AGPL).
+
+## Fonts
+@fontsource/{roboto, open-sans, merriweather, roboto-mono, dancing-script, great-vibes, caveat} 5.3.0 — OFL-1.1 fonts (MIT packaging), static files only, no scripts. Pinned one release behind latest for a supply-chain cool-off. WOFF2 is embedded into PDFs via @cantoo/fontkit (brotli). Bundled locally — no Google Fonts CDN calls.
