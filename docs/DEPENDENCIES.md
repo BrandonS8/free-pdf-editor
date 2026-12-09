@@ -25,3 +25,4 @@ Rejected: pdf-lib (unmaintained), @pdf-lib/fontkit (stale), jszip (use fflate), 
 
 ## OCR (lazy-loaded)
 tesseract.js 7.0.0 + tesseract.js-core 7.0.0 (Apache-2.0), @tesseract.js-data/eng 1.0.0 (MIT; Tesseract LSTM model, Apache-2.0). Installed with `--ignore-scripts` (tesseract.js has a benign opencollective postinstall). Worker, wasm core and language data are self-hosted from our own origin — no CDN fetches. Only loaded when the user runs OCR.
+- lightningcss (MPL-2.0, via Tailwind/Vite) is a build-time tool only; nothing from it ships in `dist/`.
