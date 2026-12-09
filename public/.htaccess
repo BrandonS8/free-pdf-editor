@@ -1,0 +1,31 @@
+# Apache / DreamHost config for Free PDF Editor. Upload alongside the rest of dist/.
+
+<IfModule mod_mime.c>
+  AddType text/javascript .js .mjs
+  AddType application/wasm .wasm
+  AddType application/manifest+json .webmanifest
+</IfModule>
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "no-referrer"
+  Header always set Permissions-Policy "camera=(self)"
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' blob: data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+
+  # Never cache the entry point so new deploys are picked up immediately.
+  <FilesMatch "^index\.html$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
+
+# Hashed build assets live in assets/ and can be cached for a year.
+<IfModule mod_expires.c>
+  ExpiresActive On
+</IfModule>
+<IfModule mod_headers.c>
+  <FilesMatch "\.(js|mjs|css|wasm|woff2?|png|jpe?g|svg|webp)$">
+    <If "%{REQUEST_URI} =~ m#/assets/#">
+      Header set Cache-Control "public, max-age=31536000, immutable"
+    </If>
+  </FilesMatch>
+</IfModule>
