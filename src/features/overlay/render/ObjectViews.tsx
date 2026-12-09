@@ -8,7 +8,7 @@ import {
   noteGeometry,
   shapeGeometry,
   stampBorder,
-  stampLabelSize,
+  stampLayout,
   toSvgPath,
 } from '../../../core/shapes';
 import { vectorPathCmds } from '../../../core/shapes/svgPath';
@@ -208,10 +208,12 @@ export const StampView = memo(function StampView({ o, interactive }: ViewProps<S
     );
   }
   const p = paintOf(o.color, '#cc0000') ?? { color: 'rgb(204,0,0)', alpha: 1 };
-  const border = stampBorder(o.w, o.h);
+  const border = stampBorder(o.w, o.h, o.preset);
   const label = o.label.toUpperCase();
   const w1 = measureHelvetica(label, true);
-  const size = stampLabelSize(o.w, o.h, border.bw, w1);
+  const sub = o.subtitle ?? '';
+  const lay = stampLayout(o.w, o.h, border.bw, w1, sub ? measureHelvetica(sub, false) : 1, !!sub);
+  const size = lay.labelSize;
   const op = clamp01(o.opacity * p.alpha);
   return (
     <ObjectGroup o={o} interactive={interactive}>
@@ -220,7 +222,7 @@ export const StampView = memo(function StampView({ o, interactive }: ViewProps<S
         <text
           textAnchor="middle"
           x={0}
-          y={size * 0.35}
+          y={lay.labelY}
           fontFamily='Helvetica, Arial, "Liberation Sans", sans-serif'
           fontWeight="bold"
           fontSize={size}
@@ -228,6 +230,19 @@ export const StampView = memo(function StampView({ o, interactive }: ViewProps<S
           fillOpacity={op}
         >
           {label}
+        </text>
+      )}
+      {sub && (
+        <text
+          textAnchor="middle"
+          x={0}
+          y={lay.subY}
+          fontFamily='Helvetica, Arial, "Liberation Sans", sans-serif'
+          fontSize={lay.subSize}
+          fill={p.color}
+          fillOpacity={op}
+        >
+          {sub}
         </text>
       )}
       {/* transparent body so the whole stamp is hittable */}

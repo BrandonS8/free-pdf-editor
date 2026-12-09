@@ -233,7 +233,10 @@ export function createSelectTool(): Tool {
       }
       case 'resize': {
         g.moved = true;
-        const nb = resizeBox(g.startBox, g.handle, e.point, { keepAspect: e.shiftKey, minSize: 2 });
+        // Images keep their aspect ratio by default (Shift frees it); everything else is the reverse.
+        const first = g.origin[0];
+        const lockedByDefault = g.single && first?.type === 'image' && first.lockAspect !== false;
+        const nb = resizeBox(g.startBox, g.handle, e.point, { keepAspect: lockedByDefault ? !e.shiftKey : e.shiftKey, minSize: 2 });
         if (g.single) replaceObjects([applyBox(g.origin[0]!, nb)]);
         else {
           const to = boxAabb(nb);

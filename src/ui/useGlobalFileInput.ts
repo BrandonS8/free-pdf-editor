@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { openFiles } from '../model/openDocument';
+import { claimFiles } from '../features/annotations/dropHooks';
 
 function hasFiles(dt: DataTransfer | null): boolean {
   return !!dt && Array.from(dt.types ?? []).includes('Files');
@@ -33,12 +34,14 @@ export function useGlobalFileInput(): { dragging: boolean } {
       depth = 0;
       setDragging(false);
       const files = Array.from(e.dataTransfer?.files ?? []);
+      if (files.length && claimFiles(files, e)) return; // e.g. images dropped on a page
       if (files.length) void openFiles(files);
     };
     const onPaste = (e: ClipboardEvent) => {
       const files = Array.from(e.clipboardData?.files ?? []);
       if (files.length === 0) return;
       e.preventDefault();
+      if (claimFiles(files, e)) return; // e.g. a pasted image
       void openFiles(files);
     };
     window.addEventListener('dragenter', onEnter);

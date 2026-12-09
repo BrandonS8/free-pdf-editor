@@ -1,6 +1,7 @@
 import { PDFHexString, PDFName, PDFString } from '@cantoo/pdf-lib';
 import type { PDFDict, PDFDocument, PDFRef } from '@cantoo/pdf-lib';
 import { parseColor } from '../color';
+import { safeUrl } from '../url';
 import type {
   EditorObject,
   InkObject,
@@ -101,7 +102,8 @@ export function buildAnnotation(
       const sub = { highlight: 'Highlight', underline: 'Underline', strike: 'StrikeOut', squiggly: 'Squiggly' }[m.markup];
       const d = base(ctx, o, sub, ap);
       d['C'] = colorArr(m.color, [1, 1, 0]);
-      d['Contents'] = PDFHexString.fromText('');
+      d['Contents'] = PDFHexString.fromText(m.comment ?? '');
+      if (m.author) d['T'] = PDFHexString.fromText(m.author);
       d['QuadPoints'] = m.quads.flatMap((q) => {
         const { tl, tr, br, bl } = quadCorners(q);
         return flat([frame.modelToPage(tl), frame.modelToPage(tr), frame.modelToPage(bl), frame.modelToPage(br)]);
@@ -222,7 +224,12 @@ export function buildLink(
   d['Rect'] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
   d['Border'] = [0, 0, 0];
   if (o.url) {
-    d['A'] = { S: 'URI', URI: PDFString.of(o.url.replace(/[^\x20-\x7e]/g, '')) };
+    const url = safeUrl(o.url);
+    if (!url) {
+      warnings.push('A link with an unsupported address (only http, https and mailto are allowed) was skipped.');
+      return null;
+    }
+    d['A'] = { S: 'URI', URI: PDFString.of(url.replace(/[^\x20-\x7e]/g, '')) };
   } else if (o.page !== undefined) {
     const target = pageRefs[o.page];
     if (!target) {
@@ -235,8 +242,8 @@ export function buildLink(
 }
 
 /** Reply annotations for a note (Text annotations pointing at the parent via /IRT). */
-export function buildReplies(ctx: AnnotCtx, o: NoteObject, parent: PDFRef, rect: Bbox): PDFDict[] {
-  return o.replies.map((r) => {
+export function buildReplies(ctx: AnnotCtx, o: { replies?: NoteObject['replies'] }, parent: PDFRef, rect: Bbox): PDFDict[] {
+  return (o.replies ?? []).map((r) => {
     const d: Record<string, unknown> = {
       Type: 'Annot',
       Subtype: 'Text',

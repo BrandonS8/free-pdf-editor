@@ -7,6 +7,7 @@ import { registerSignatureTools } from './signature';
 import { registerDrawTools } from './draw';
 import { registerTextTools } from './text';
 import { registerContentTools } from './content';
+import { registerAnnotateTools } from './annotate';
 
 /** Register the built-in tools (idempotent). Later milestones add theirs next to these. */
 export function registerBuiltinTools(): void {
@@ -31,5 +32,6 @@ export function registerBuiltinTools(): void {
   registerDrawTools();
   registerTextTools();
   registerContentTools();
+  registerAnnotateTools();
   registerSignatureTools();
 }

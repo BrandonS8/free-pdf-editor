@@ -215,6 +215,19 @@ export function shapeGeometry(o: ShapeGeomInput): ShapeGeometry | null {
 
 /** Normalise a quad (any vertex order) to top-left, top-right, bottom-right, bottom-left (y-down). */
 export function quadCorners(q: Quad): { tl: Point; tr: Point; br: Point; bl: Point } {
+  // A quad given as a rectangle walk [tl, tr, br, bl] keeps its text orientation (text on
+  // rotated pages is not axis-sorted in model space). Anything else is sorted y-down.
+  const [p0, p1, p2, p3] = q;
+  const e0 = { x: p1.x - p0.x, y: p1.y - p0.y };
+  const e1 = { x: p2.x - p1.x, y: p2.y - p1.y };
+  const e2 = { x: p3.x - p2.x, y: p3.y - p2.y };
+  const l0 = Math.hypot(e0.x, e0.y);
+  const l1 = Math.hypot(e1.x, e1.y);
+  const l2 = Math.hypot(e2.x, e2.y);
+  const perp = (a: Point, b: Point, la: number, lb: number): boolean => la > 1e-6 && lb > 1e-6 && Math.abs(a.x * b.x + a.y * b.y) / (la * lb) < 0.02;
+  if (perp(e0, e1, l0, l1) && perp(e1, e2, l1, l2) && Math.abs(l0 - l2) < 1e-3 * Math.max(1, l0)) {
+    return { tl: p0, tr: p1, br: p2, bl: p3 };
+  }
   const byY = [...q].sort((a, b) => a.y - b.y);
   const top = [byY[0]!, byY[1]!].sort((a, b) => a.x - b.x);
   const bot = [byY[2]!, byY[3]!].sort((a, b) => a.x - b.x);
@@ -301,12 +314,48 @@ export function noteGeometry(w: number, h: number): NoteGeometry {
   };
 }
 
-export function stampBorder(w: number, h: number): { bw: number; cmds: PathCmd[] } {
+export function stampBorder(w: number, h: number, preset?: string): { bw: number; cmds: PathCmd[] } {
   const bw = Math.max(1.5, Math.min(w, h) * 0.06);
+  if (preset === 'sign-here') {
+    // Right-pointing arrow outline.
+    const x0 = -w / 2 + bw / 2;
+    const x1 = w / 2 - bw / 2;
+    const y0 = -h / 2 + bw / 2;
+    const y1 = h / 2 - bw / 2;
+    const neck = Math.min(h * 0.5, (x1 - x0) * 0.4);
+    return { bw, cmds: [['M', x0, y0], ['L', x1 - neck, y0], ['L', x1, 0], ['L', x1 - neck, y1], ['L', x0, y1], ['Z']] };
+  }
   return {
     bw,
     cmds: roundRectPath(-w / 2 + bw / 2, -h / 2 + bw / 2, w / 2 - bw / 2, h / 2 - bw / 2, Math.min(w, h) * 0.18),
   };
+}
+
+export interface StampLayout {
+  labelSize: number;
+  /** Baseline offset from the box centre (y-down) for the label / subtitle. */
+  labelY: number;
+  subSize: number;
+  subY: number;
+}
+
+/**
+ * Font sizes and baselines for a stamp: the big label, plus an optional smaller line below it
+ * (date/time and user). `labelW1` / `subW1` are the text widths at size 1.
+ */
+export function stampLayout(w: number, h: number, bw: number, labelW1: number, subW1: number, hasSub: boolean): StampLayout {
+  if (!hasSub) {
+    const labelSize = stampLabelSize(w, h, bw, labelW1);
+    return { labelSize, labelY: labelSize * 0.35, subSize: 0, subY: 0 };
+  }
+  const avail = w - bw * 4;
+  const labelSize = Math.max(4, Math.min(h * 0.38, avail / (labelW1 || 1)));
+  const subSize = Math.max(3, Math.min(labelSize * 0.45, h * 0.18, avail / (subW1 || 1)));
+  const total = labelSize * 0.72 + subSize * 1.3;
+  const top = -total / 2;
+  const labelY = top + labelSize * 0.72;
+  const subY = labelY + subSize * 1.25;
+  return { labelSize, labelY, subSize, subY };
 }
 
 /** Font size used to fit a stamp label, given the label's width at size 1. */

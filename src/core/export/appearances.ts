@@ -22,7 +22,7 @@ import {
   rectPath as rectCmds,
   shapeGeometry,
   stampBorder,
-  stampLabelSize,
+  stampLayout,
 } from '../shapes';
 import type { PathCmd } from '../shapes';
 import { vectorPathCmds } from '../shapes/svgPath';
@@ -239,22 +239,35 @@ export function stampAppearance(o: StampObject, ctx: BuildCtx): Appearance {
   const color = opaque(parseColor(o.color)) ?? { r: 0.8, g: 0, b: 0, a: 1 };
   const ap = new Appearance();
   setAlpha(ap, o.opacity, color, color);
-  const border = stampBorder(o.w, o.h);
+  const border = stampBorder(o.w, o.h, o.preset);
   ap.push(RG(color), rg(color), `${num(border.bw)} w`, '1 j');
   ap.pad = border.bw / 2;
   emit(ap, border.cmds);
   ap.push('S');
   const font = ctx.fonts.get('Helvetica', true, false);
   const text = ctx.fonts.sanitize(font, o.label.toUpperCase());
+  const subFont = o.subtitle ? ctx.fonts.get('Helvetica', false, false) : null;
+  const subText = subFont && o.subtitle ? ctx.fonts.sanitize(subFont, o.subtitle) : '';
+  const w1 = text ? font.widthOfTextAtSize(text, 1) || 1 : 1;
+  const sw1 = subFont && subText ? subFont.widthOfTextAtSize(subText, 1) || 1 : 1;
+  const lay = stampLayout(o.w, o.h, border.bw, w1, sw1, !!subText);
   if (text) {
-    const w1 = font.widthOfTextAtSize(text, 1) || 1;
-    const size = stampLabelSize(o.w, o.h, border.bw, w1);
-    const tw = w1 * size;
+    const tw = w1 * lay.labelSize;
     ap.push(
       'BT',
-      `/${ap.fontName(font)} ${num(size)} Tf`,
-      `${num(-tw / 2)} ${num(-size * 0.35)} Td`,
+      `/${ap.fontName(font)} ${num(lay.labelSize)} Tf`,
+      `${num(-tw / 2)} ${num(-lay.labelY)} Td`,
       `${font.encodeText(text).toString()} Tj`,
+      'ET',
+    );
+  }
+  if (subFont && subText) {
+    const tw = sw1 * lay.subSize;
+    ap.push(
+      'BT',
+      `/${ap.fontName(subFont)} ${num(lay.subSize)} Tf`,
+      `${num(-tw / 2)} ${num(-lay.subY)} Td`,
+      `${subFont.encodeText(subText).toString()} Tj`,
       'ET',
     );
   }
@@ -355,7 +368,12 @@ export function fontKeysFor(o: EditorObject): FontKey[] {
     case 'text':
       return textFontKeys(o);
     case 'stamp':
-      return o.dataUrl ? [] : [{ family: 'Helvetica', bold: true, italic: false }];
+      return o.dataUrl
+        ? []
+        : [
+            { family: 'Helvetica', bold: true, italic: false },
+            ...(o.subtitle ? [{ family: 'Helvetica', bold: false, italic: false }] : []),
+          ];
     case 'redact':
       return o.overlayText ? [{ family: 'Helvetica', bold: true, italic: false }] : [];
     default:

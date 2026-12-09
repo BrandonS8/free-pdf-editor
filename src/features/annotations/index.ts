@@ -1,0 +1,11 @@
+export { AnnotateHost } from './AnnotateHost';
+export { AnnotateToolOptions, isAnnotateTool, ANNOTATE_TOOL_IDS } from './AnnotateToolOptions';
+export { CommentsPanel, useCommentCount } from './CommentsPanel';
+export { PageLinksLayer, scrollToPageIndex } from './PageLinksLayer';
+export { registerAnnotatePropertyEditors } from './propertyEditors';
+export { registerRedactSelection, getRedactSelectionHandler } from './hooks';
+export type { RedactSelectionHandler, SelectedTextPage } from './hooks';
+export { registerFileClaim, claimFiles } from './dropHooks';
+export { useAnnotateSettings, annotateSettings } from './settings';
+export { useAnnotateUi } from './uiStore';
+export { insertImageFile, insertImageFiles } from './actions';

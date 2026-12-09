@@ -7,6 +7,7 @@ import { PropertiesPanel } from '../features/overlay';
 import { SignatureHost } from '../features/signatures';
 import { ToolOptions } from '../tools/draw';
 import { ContentPanels } from '../features/content';
+import { AnnotateHost, AnnotateToolOptions } from '../features/annotations';
 import { TextFormatBar } from '../features/text';
 import { FormsToolbar, ProfileDialog } from '../features/forms/ui';
 import { registerBuiltinTools, useToolHost } from '../tools';
@@ -60,6 +61,7 @@ export function Editor({ onOpen }: { onOpen: () => void }) {
     <div className="flex h-dvh flex-col bg-slate-50 text-slate-900 dark:bg-slate-900 dark:text-slate-100">
       <Toolbar controller={controller} onOpen={onOpen} />
       <ToolOptions />
+      <AnnotateToolOptions />
       <TextFormatBar />
       <FormsToolbar />
       {searchOpen && <SearchBar search={search} onClose={() => setSearchOpen(false)} />}
@@ -74,6 +76,7 @@ export function Editor({ onOpen }: { onOpen: () => void }) {
           />
           <PropertiesPanel />
           <SignatureHost />
+          <AnnotateHost />
           <ProfileDialog />
           <ContentPanels />
         </div>
