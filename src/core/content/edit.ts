@@ -223,7 +223,7 @@ export interface TextEditRequest {
    * 0.5pt, bold or italic), in-place replacement is skipped and the fallback path is used so the
    * new style can be drawn.
    */
-  style?: { fontSize?: number; bold?: boolean; italic?: boolean };
+  style?: { fontSize?: number; bold?: boolean; italic?: boolean; forceDraw?: boolean };
 }
 
 export type TextEditOutcome =
@@ -274,7 +274,8 @@ export function applyTextEdits(
     const st = e.style;
     const restyled =
       !!st &&
-      ((st.fontSize !== undefined &&
+      (!!st.forceDraw ||
+        (st.fontSize !== undefined &&
         Math.abs(st.fontSize - (Math.hypot(first.matrix[2], first.matrix[3]) || first.fontSize)) >
           0.5) ||
         (st.bold !== undefined && st.bold !== first.font.bold) ||

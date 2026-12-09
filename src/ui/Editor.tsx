@@ -6,6 +6,7 @@ import '../features/overlay/devHooks';
 import { PropertiesPanel } from '../features/overlay';
 import { SignatureHost } from '../features/signatures';
 import { ToolOptions } from '../tools/draw';
+import { ContentPanels } from '../features/content';
 import { TextFormatBar } from '../features/text';
 import { FormsToolbar, ProfileDialog } from '../features/forms/ui';
 import { registerBuiltinTools, useToolHost } from '../tools';
@@ -13,14 +14,11 @@ import { Viewer } from '../features/viewer/Viewer';
 import { useSearch } from '../features/viewer/useSearch';
 import { useViewerController } from '../features/viewer/useViewerController';
 import { useViewerStore } from '../features/viewer/viewerStore';
-import { registerContentTools } from '../tools/content'; // TEMP-CONTENT
-import { ContentPanels } from '../features/content'; // TEMP-CONTENT
 import { SearchBar } from './SearchBar';
 import { Sidebar } from './Sidebar';
 import { Toolbar } from './Toolbar';
 
 registerBuiltinTools();
-registerContentTools(); // TEMP-CONTENT
 
 /** The editor shell shown once a document is loaded. Remounted per document. */
 export function Editor({ onOpen }: { onOpen: () => void }) {
@@ -75,9 +73,9 @@ export function Editor({ onOpen }: { onOpen: () => void }) {
             focusToken={search.focusToken}
           />
           <PropertiesPanel />
-          <ContentPanels /> {/* TEMP-CONTENT */}
           <SignatureHost />
           <ProfileDialog />
+          <ContentPanels />
         </div>
       </div>
     </div>

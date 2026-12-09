@@ -10,9 +10,9 @@ import {
   ShapeView,
   SignatureView,
   StampView,
-  TextEditView,
   WhiteoutView,
 } from './ObjectViews';
+import { TextEditView } from '../../content/TextEditView';
 
 export * from './ObjectViews';
 export { TextView } from './TextView';
