@@ -310,6 +310,24 @@ export interface DocMetadata {
   keywords?: string;
 }
 
+/**
+ * One recognized word (OCR). Geometry is the word's axis-aligned box in model coordinates
+ * (page points, y-down, unrotated view box), like objects. `rot` is the display rotation the
+ * page had when it was read, i.e. the direction the text runs (0 = along x).
+ */
+export interface OcrWord {
+  text: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Recognizer confidence, 0..100. */
+  conf: number;
+  rot?: PageRotation;
+  /** Last word of a line (used for copy-all-text and to avoid a trailing space in the export). */
+  eol?: boolean;
+}
+
 export interface DocState {
   sources: Record<SourceId, SourceDoc>;
   pages: PageRef[]; // display/export order
@@ -318,6 +336,8 @@ export interface DocState {
   metadata: DocMetadata;
   /** Header/footer/watermark stamps applied at export (see {@link PageStamp}). */
   pageStamps?: PageStamp[];
+  /** OCR results by page id; exported as invisible text (see features/ocr). */
+  ocrLayers?: Record<string, OcrWord[]>;
 }
 
 export const emptyDoc = (): DocState => ({

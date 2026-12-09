@@ -8,6 +8,7 @@ import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { buildPrecacheManifest } from './src/pwa/precache.ts';
+import { ocrAssets } from './scripts/vite-ocr-assets.ts';
 
 /** pdf.js runtime data folders that must be reachable by URL (CJK CMaps, standard fonts, wasm, ICC). */
 const PDFJS_ASSET_DIRS = ['cmaps', 'standard_fonts', 'wasm', 'iccs'] as const;
@@ -104,7 +105,7 @@ function serviceWorker(): Plugin {
 
 export default defineConfig({
   base: './',
-  plugins: [react(), tailwindcss(), pdfjsAssets(), serviceWorker()],
+  plugins: [react(), tailwindcss(), pdfjsAssets(), ocrAssets(), serviceWorker()],
   // The project lives on a network share, where native file watching misses edits.
   server: { watch: { usePolling: true, interval: 300 } },
   build: {

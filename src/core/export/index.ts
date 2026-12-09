@@ -56,6 +56,7 @@ import type { BuildCtx } from './appearances';
 import { buildAnnotation, buildLink, buildReplies, hasAnnotationForm } from './annots';
 import type { AnnotCtx } from './annots';
 import { applyFormValues, rebuildAcroForm, stripWidgetPageRefs } from './forms';
+import { applyOcrLayers } from '../../features/ocr/exportOcr';
 import { applyPageBoxes } from './pageBoxes';
 import { applyPageStamps, docBaseName } from './pageStamps';
 import { applyRedactions } from './redact';
@@ -499,6 +500,9 @@ export async function exportPdf(doc: DocState, opts: ExportOptions): Promise<Exp
       paintForm(page, built.ref);
     }
   });
+
+  // OCR text (invisible) after the objects, before crop/resize so it is scaled with the page.
+  await applyOcrLayers(out, doc, outPages, warnings);
 
   // Page-level geometry (crop / resize) and stamps (headers, footers, Bates, watermarks).
   await applyPageBoxes(out, doc.pages, outPages, warnings, {

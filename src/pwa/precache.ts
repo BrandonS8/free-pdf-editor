@@ -13,7 +13,8 @@ export interface PrecacheManifest {
 }
 
 /** Files that are never precached. */
-const EXCLUDED = [/^sw\.js$/, /(^|\/)\.htaccess$/, /\.map$/, /(^|\/)\.DS_Store$/];
+// `ocr/` (~15 MB) is fetched only when the user runs OCR, never precached.
+const EXCLUDED = [/^sw\.js$/, /^ocr\//, /(^|\/)\.htaccess$/, /\.map$/, /(^|\/)\.DS_Store$/];
 
 /** Folders (relative to the site root) holding optional runtime data. */
 const OPTIONAL_PREFIX = 'pdfjs/';
