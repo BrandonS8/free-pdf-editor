@@ -3,6 +3,9 @@ import { strings } from '../ui/strings';
 import { createHandTool, HAND_TOOL_ID } from './hand/handTool';
 import { getToolDef, registerTool } from './registry';
 import { createSelectTool, SELECT_TOOL_ID } from './select/selectTool';
+import { registerSignatureTools } from './signature';
+import { registerDrawTools } from './draw';
+import { registerTextTools } from './text';
 
 /** Register the built-in tools (idempotent). Later milestones add theirs next to these. */
 export function registerBuiltinTools(): void {
@@ -24,4 +27,7 @@ export function registerBuiltinTools(): void {
       create: createHandTool,
     });
   }
+  registerDrawTools();
+  registerTextTools();
+  registerSignatureTools();
 }
