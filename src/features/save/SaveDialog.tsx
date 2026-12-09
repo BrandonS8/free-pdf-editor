@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
+import { createCanvasImageProcessor } from '../../core/content';
 import { exportPdf } from '../../core/export';
+import { fontResolver } from '../../core/fonts/service';
 import { useEditorStore } from '../../model/store';
 import type { DocState } from '../../model/types';
 import { markClean } from '../../storage/dirty';
@@ -20,6 +22,10 @@ import { saveStrings as t } from './strings';
 
 type Mode = 'editable' | 'flatten';
 type PagesChoice = 'all' | 'current' | 'range';
+
+/** Re-encodes images under redactions (browser canvas) - only needed when the document has any. */
+const imageProcessorFor = (doc: DocState) =>
+  Object.values(doc.objects).some((o) => o.type === 'redact') ? createCanvasImageProcessor() : undefined;
 
 const docKeyOf = (doc: DocState): string => doc.pages[0]?.source ?? 'blank';
 const originalName = (doc: DocState): string => {
@@ -73,7 +79,7 @@ export function SaveDialog() {
     const prev = built.current;
     if (prev && prev.doc === doc && prev.mode === mode) return prev;
     const flatten = mode === 'flatten';
-    const res = await exportPdf(doc, { flatten, embedState: !flatten });
+    const res = await exportPdf(doc, { flatten, embedState: !flatten, fontResolver, imageProcessor: imageProcessorFor(doc) });
     const next = { doc, mode, bytes: res.bytes, warnings: res.warnings };
     built.current = next;
     return next;
@@ -134,7 +140,7 @@ export function SaveDialog() {
     run(async () => {
       // Printing always uses a flattened copy so every viewer prints what the editor shows.
       const doc = useEditorStore.getState().doc;
-      const res = await exportPdf(doc, { flatten: true, embedState: false });
+      const res = await exportPdf(doc, { flatten: true, embedState: false, fontResolver, imageProcessor: imageProcessorFor(doc) });
       setWarnings(res.warnings);
       printPdf(res.bytes);
     });

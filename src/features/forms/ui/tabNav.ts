@@ -1,0 +1,1 @@
+export { jumpToAdjacentTarget } from './fill';

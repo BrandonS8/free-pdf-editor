@@ -8,6 +8,8 @@ import type { PageMatch } from './search';
 import { getPageText, textItems } from './textCache';
 import { useEditorStore } from '../../model/store';
 import { PageSvgObjects, PageTextObjects } from '../overlay/PageOverlay';
+import { PageFormsLayer } from '../forms/ui/PageFormsLayer';
+import { ContentPageLayer } from '../content/ContentPageLayer';
 import { SELECT_TOOL_ID } from '../../tools/select/selectTool';
 
 export interface PageViewProps {
@@ -212,6 +214,8 @@ function PageViewImpl(props: PageViewProps) {
         </g>
       </svg>
       <PageTextObjects pageId={page.id} zoom={zoom} matrix={matrix} />
+      <ContentPageLayer page={page} zoom={zoom} matrix={matrix} />
+      <PageFormsLayer page={page} pdf={pdf} active={active} zoom={zoom} matrix={matrix} />
     </div>
   );
 }

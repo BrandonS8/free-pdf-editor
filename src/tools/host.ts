@@ -131,6 +131,8 @@ export function useToolHost(scroller: HTMLElement | null): void {
       const tool = currentTool();
       if (!tool) return;
       const target = ev.target instanceof Element ? ev.target : null;
+      // Form inputs, the text editor and floating chips handle their own pointer input.
+      if (target?.closest('[data-no-tool]') || isEditableTarget(target)) return;
       const pageEl = target?.closest<HTMLElement>('[data-page-index]') ?? null;
       if (!pageEl) return;
       const e = buildEvent(ev, pageEl, null);

@@ -22,9 +22,11 @@ const EXACT: Record<string, Kind> = {
   mono: 'mono',
 };
 
+const DINGBATS = /^(zapfdingbats|zapf dingbats|dingbats)$/i;
+
 /** True when `family` is one of the PDF standard-14 families (or a common alias). */
 export function isStandardFamily(family: string): boolean {
-  return EXACT[family.trim().toLowerCase()] !== undefined;
+  return EXACT[family.trim().toLowerCase()] !== undefined || DINGBATS.test(family.trim());
 }
 
 function guessKind(family: string): Kind {
@@ -39,6 +41,7 @@ function guessKind(family: string): Kind {
 
 /** Map family + style to a standard-14 font. */
 export function standardFontFor(family: string, bold: boolean, italic: boolean): StandardFonts {
+  if (DINGBATS.test(family.trim())) return StandardFonts.ZapfDingbats;
   const k = guessKind(family);
   if (k === 'mono') {
     if (bold && italic) return StandardFonts.CourierBoldOblique;
@@ -112,6 +115,21 @@ export class FontManager {
     return font;
   }
 
+  /** True when the style has been `prepare`d. */
+  has(family: string, bold: boolean, italic: boolean): boolean {
+    return this.cache.has(keyOf(family, bold, italic));
+  }
+
+  /** Characters (code points) the prepared font can encode. */
+  charset(font: PDFFont): Set<number> {
+    let set = this.charsets.get(font);
+    if (!set) {
+      set = new Set(font.getCharacterSet());
+      this.charsets.set(font, set);
+    }
+    return set;
+  }
+
   /** Synchronous lookup; the style must have been `prepare`d. */
   get(family: string, bold: boolean, italic: boolean): PDFFont {
     const f = this.cache.get(keyOf(family, bold, italic));
@@ -121,11 +139,7 @@ export class FontManager {
 
   /** Replace characters the font cannot encode with '?'; records a warning once per export. */
   sanitize(font: PDFFont, text: string): string {
-    let set = this.charsets.get(font);
-    if (!set) {
-      set = new Set(font.getCharacterSet());
-      this.charsets.set(font, set);
-    }
+    const set = this.charset(font);
     let out = '';
     for (const ch of text) {
       const ok = set.has(ch.codePointAt(0) ?? 0);

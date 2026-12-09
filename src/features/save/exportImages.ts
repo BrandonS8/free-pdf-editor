@@ -1,6 +1,7 @@
 import { zipSync } from 'fflate';
 import { nanoid } from 'nanoid';
 import { exportPdf } from '../../core/export';
+import { fontResolver } from '../../core/fonts/service';
 import { loadPdf, releasePdf } from '../../core/pdfjs';
 import type { DocState } from '../../model/types';
 import { baseName, imageFileName } from './filename';
@@ -50,7 +51,7 @@ function toBlob(canvas: HTMLCanvasElement, format: ImageFormat): Promise<Blob> {
  * a saved, flattened file looks like.
  */
 export async function exportImages(doc: DocState, opts: ExportImagesOptions): Promise<ExportImagesResult> {
-  const { bytes, warnings } = await exportPdf(doc, { flatten: true, embedState: false });
+  const { bytes, warnings } = await exportPdf(doc, { flatten: true, embedState: false, fontResolver });
   const id = `export-images-${nanoid()}`;
   const pdf = await loadPdf(id, bytes);
   const files: Record<string, Uint8Array> = {};
