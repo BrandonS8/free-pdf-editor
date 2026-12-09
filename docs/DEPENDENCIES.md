@@ -1,0 +1,21 @@
+# Dependency policy
+
+Vetted 2026-12-09 (license, maintenance, GitHub Advisory DB, install scripts).
+
+- Only MIT / Apache-2.0 / ISC / BSD (dual-licensed packages: we use the permissive option). No GPL/AGPL/SSPL.
+- Install with `npm ci --ignore-scripts`. Exact versions, lockfile committed. Run `npm audit` before each release.
+
+| Package | Version | License | Why | Notes |
+|---|---|---|---|---|
+| pdfjs-dist | 6.5.438 | Apache-2.0 | Rendering, text layer | Must stay >= 6.2.108 (CVE-2026-16633) . Load with `enableScripting:false`, `isEvalSupported:false`; worker self-hosted. |
+| @cantoo/pdf-lib | 2.11.1 | MIT | Writing PDFs, encryption | Maintained fork of pdf-lib (unmaintained since 2021). |
+| @cantoo/fontkit | 2.0.12 | MIT | Custom font embedding | |
+| idb-keyval | 6.3.0 | Apache-2.0 | IndexedDB storage | zero deps |
+| perfect-freehand | 1.2.3 | MIT | Pressure-sensitive ink | zero deps |
+| fflate | 0.8.4 | MIT | ZIP export | >= 0.8.3 (CVE-2026-45820) |
+| lucide-react | 1.89.0 | ISC | Icons | |
+| react / zustand / nanoid | see package.json | MIT | UI / state / ids | nanoid >= 5.1.16 |
+
+Planned, lazy-loaded, final phase: tesseract.js (Apache-2.0; self-host core + traineddata, no CDN), node-forge only if PKCS#7 signing needs it (BSD-3 option).
+
+Rejected: pdf-lib (unmaintained), @pdf-lib/fontkit (stale), jszip (use fflate), MuPDF.js (AGPL).
